@@ -126,3 +126,49 @@ export function useLogResponseBody(id: number, startedAt: string, enabled: boole
         staleTime: Infinity,
     });
 }
+
+// HTTPTrace 是一次 HTTP 交互的一侧；头里的凭据已由后端打码。
+export interface HTTPTrace {
+    method?: string;
+    url?: string;
+    status_code?: number; // 0 或缺省表示尚未收到响应头或无从得知。
+    headers?: Record<string, string>;
+    body: string; // 流式响应为原样拼接的 SSE 事件。
+    truncated?: boolean;
+}
+
+// RoundTrace 是一轮上游调用的完整记录。
+export interface RoundTrace {
+    round: number;
+    started_at: string;
+    duration_ms: number; // 进行中为 0。
+    channel_key: string;
+    model: string;
+    protocol: number;
+    passthrough: boolean;
+    upstream_request: HTTPTrace;
+    upstream_response: HTTPTrace;
+    connected: boolean;
+    events: number;
+    event_types: string[];
+    error?: string;
+}
+
+// RequestTrace 是一个请求的完整链路：客户端请求、各轮上游往返与回给客户端的响应。
+export interface RequestTrace {
+    client_request: HTTPTrace;
+    client_response: HTTPTrace;
+    rounds: RoundTrace[];
+    dropped_rounds: number;
+}
+
+// useLogTrace 获取指定日志的完整链路；请求进行中时定时刷新，结束后结果不再变化。
+export function useLogTrace(id: number, startedAt: string, enabled: boolean, live: boolean) {
+    return useQuery({
+        queryKey: ['logs', id, startedAt, 'trace'],
+        queryFn: () => apiRequest<RequestTrace>(`/api/v1/log/trace/${id}`),
+        enabled,
+        staleTime: live ? 0 : Infinity,
+        refetchInterval: live ? 1500 : false,
+    });
+}

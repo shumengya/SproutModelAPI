@@ -417,7 +417,27 @@
             "cancelRequest": "取消目前請求",
             "cancelFailed": "取消目前請求失敗",
             "waitingResponse": "正在等待上游回應",
-            "responseStreaming": "上游已回應，串流傳輸正在進行"
+            "responseStreaming": "上游已回應，串流傳輸正在進行",
+            "trace": "鏈路"
+        },
+        "trace": {
+            "clientRequest": "用戶端請求",
+            "clientResponse": "返回用戶端",
+            "upstreamRequest": "發往上游",
+            "upstreamResponse": "上游回應",
+            "round": "第 {index} 輪",
+            "passthrough": "透傳",
+            "converted": "協議轉換",
+            "events": "{count} 個事件",
+            "eventTypes": "事件類型",
+            "notSent": "尚未發出",
+            "connected": "已建立連線，未收到正文",
+            "noResponse": "未收到回應",
+            "notReturned": "尚未返回",
+            "noBody": "（無正文）",
+            "truncated": "正文超過 512KB，已截斷",
+            "unavailable": "鏈路記錄不可用（請求可能已被清理）",
+            "droppedRounds": "更早的 {count} 輪已省略，只保留最近 20 輪"
         }
     },
     "channel": {

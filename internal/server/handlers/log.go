@@ -30,6 +30,10 @@ func init() {
 				Handle(getResponseBody),
 		).
 		AddRoute(
+			router.NewRoute("/trace/:id", http.MethodGet).
+				Handle(getTrace),
+		).
+		AddRoute(
 			router.NewRoute("/stop/:id", http.MethodPost).
 				Handle(stopRequest),
 		).
@@ -78,6 +82,22 @@ func getRequestBody(c *gin.Context) {
 		return
 	}
 	resp.Success(c, relay.RequestBody(id))
+}
+
+// getTrace 返回指定请求的完整链路: 客户端请求, 各轮发往上游的请求与上游响应, 以及回给客户端的响应。
+// 不进状态流: 正文与事件可能有几百 KB, 只在打开详情时按需拉取。
+func getTrace(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		resp.Error(c, http.StatusBadRequest, "invalid request id")
+		return
+	}
+	trace, ok := relay.Trace(id)
+	if !ok {
+		resp.Error(c, http.StatusNotFound, "request not found")
+		return
+	}
+	resp.Success(c, trace)
 }
 
 // getResponseBody 返回指定请求当前保存的响应体。

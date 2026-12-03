@@ -57,18 +57,19 @@ func resolveUpstreamClient(channel model.Channel) (*http.Client, func(), error) 
 }
 
 // sendPassthrough 以同协议透传方式请求上游, 取得的响应无需转换即可回给客户端。
-func sendPassthrough(ctx context.Context, format llm.APIFormat, raw *httpclient.Request, channel model.Channel, outbound transformer.Outbound, streaming bool, modelName string) (*upstreamResponse, error) {
+func sendPassthrough(ctx context.Context, format llm.APIFormat, raw *httpclient.Request, channel model.Channel, outbound transformer.Outbound, streaming bool, modelName string, round *roundRecorder) (*upstreamResponse, error) {
 	request, err := buildPassthroughRequest(format, raw, channel, outbound, modelName, streaming)
 	if err != nil {
 		return nil, err
 	}
+	round.setRequest(request)
 	httpClient, closeIdle, err := resolveUpstreamClient(channel)
 	if err != nil {
 		return nil, err
 	}
 	if streaming {
 		// 流式响应返回后仍在读上游连接, 归还入口随响应交给消费方; 取不到响应时就地归还。
-		result, err := sendPassthroughStream(ctx, format, request, httpClient)
+		result, err := sendPassthroughStream(ctx, format, request, httpClient, round)
 		if err != nil {
 			if closeIdle != nil {
 				closeIdle()
@@ -86,11 +87,15 @@ func sendPassthrough(ctx context.Context, format llm.APIFormat, raw *httpclient.
 	response, err := httpclient.NewHttpClientWithClient(httpClient).Do(ctx, request)
 	if err != nil {
 		var failure *httpclient.Error
-		if errors.As(err, &failure) && len(failure.Body) > 0 {
-			return nil, fmt.Errorf("%w: %s", err, failure.Body)
+		if errors.As(err, &failure) {
+			round.setResponse(failure.StatusCode, failure.Headers, failure.Body)
+			if len(failure.Body) > 0 {
+				return nil, fmt.Errorf("%w: %s", err, failure.Body)
+			}
 		}
 		return nil, err
 	}
+	round.setResponse(response.StatusCode, response.Headers, response.Body)
 	// 同协议下响应可原样回给客户端, 仍需解析一次以取得用量并识别以 200 下发的失败终态。
 	parsed, err := outbound.TransformResponse(ctx, response)
 	if err != nil {
@@ -103,7 +108,7 @@ func sendPassthrough(ctx context.Context, format llm.APIFormat, raw *httpclient.
 }
 
 // sendPassthroughStream 发起同协议流式请求; 空启动事件暂存到输出开始或成功结束, 期间失败仍可重试。
-func sendPassthroughStream(ctx context.Context, format llm.APIFormat, request *httpclient.Request, client *http.Client) (*upstreamResponse, error) {
+func sendPassthroughStream(ctx context.Context, format llm.APIFormat, request *httpclient.Request, client *http.Client, round *roundRecorder) (*upstreamResponse, error) {
 	rawRequest, err := httpclient.BuildHttpRequest(ctx, request)
 	if err != nil {
 		return nil, err
@@ -120,13 +125,19 @@ func sendPassthroughStream(ctx context.Context, format llm.APIFormat, request *h
 	if response.StatusCode >= http.StatusBadRequest {
 		failure, readErr := io.ReadAll(response.Body)
 		response.Body.Close()
+		round.setResponse(response.StatusCode, response.Header, failure)
 		if readErr != nil {
 			return nil, readErr
 		}
 		return nil, fmt.Errorf("upstream responded %s: %s", response.Status, failure)
 	}
+	round.setConnected(response.StatusCode, response.Header)
 
-	events := httpclient.NewDefaultSSEDecoder(ctx, response.Body)
+	// 每个上游事件在被读出时记进链路, 预读期间与提交后的转发阶段都经过这一层。
+	events := streams.Map(httpclient.NewDefaultSSEDecoder(ctx, response.Body), func(event *httpclient.StreamEvent) *httpclient.StreamEvent {
+		round.addEvent(event)
+		return event
+	})
 	var buffered []*httpclient.StreamEvent // 尚未提交的原始启动事件, 确认输出后按原顺序回放。
 	for events.Next() {
 		event := events.Current()
@@ -239,9 +250,9 @@ func sendPassthroughStream(ctx context.Context, format llm.APIFormat, request *h
 	err = events.Err()
 	events.Close()
 	if err == nil {
-		err = errors.New("upstream stream ended before first event")
+		err = errors.New(describeEarlyEOF(round))
 		if len(buffered) > 0 {
-			err = llm.ErrStreamIncomplete
+			err = fmt.Errorf("%w: %s", llm.ErrStreamIncomplete, describeEarlyEOF(round))
 		}
 	}
 	return nil, err
@@ -252,6 +263,7 @@ type conversionMiddleware struct {
 	pipeline.DummyMiddleware               // 提供本次无需处理的其余 pipeline 中间件方法。
 	channel                  model.Channel // 本轮上游请求使用的渠道配置。
 	upstreamModel            string        // 本轮实际请求的上游模型名; 客户端用的可能是映射后的对外名称。
+	round                    *roundRecorder // 本轮链路记录入口。
 	format                   llm.APIFormat // 上游渠道协议, 用于校验统一响应终态。
 	userAgent                string        // 客户端原始 User-Agent, 转换后的请求不保留它, 需在出站请求上重建。
 	rawBody                  []byte        // 上游非流式响应或错误的原始正文。
@@ -271,7 +283,11 @@ func (m *conversionMiddleware) OnOutboundRawRequest(_ context.Context, request *
 	if m.userAgent != "" {
 		request.Headers.Set("User-Agent", m.userAgent)
 	}
-	return request, applyChannelConfig(m.channel, request)
+	if err := applyChannelConfig(m.channel, request); err != nil {
+		return nil, err
+	}
+	m.round.setRequest(request)
+	return request, nil
 }
 
 // OnOutboundRawError 保留上游错误状态码携带的原始正文。
@@ -279,17 +295,25 @@ func (m *conversionMiddleware) OnOutboundRawError(_ context.Context, err error) 
 	var failure *httpclient.Error
 	if errors.As(err, &failure) {
 		m.rawBody = slices.Clone(failure.Body)
+		m.round.setResponse(failure.StatusCode, failure.Headers, failure.Body)
 	}
 }
 
 // OnOutboundRawResponse 保留上游成功响应的原始正文, 供后续转换或终态校验失败时诊断。
 func (m *conversionMiddleware) OnOutboundRawResponse(_ context.Context, response *httpclient.Response) (*httpclient.Response, error) {
 	m.rawBody = slices.Clone(response.Body)
+	m.round.setResponse(response.StatusCode, response.Headers, response.Body)
 	return response, nil
 }
 
 // OnOutboundRawStream 在预读期间拦截 Responses 的失败终态, 避免其被转换成普通结束原因。
 func (m *conversionMiddleware) OnOutboundRawStream(_ context.Context, stream streams.Stream[*httpclient.StreamEvent]) (streams.Stream[*httpclient.StreamEvent], error) {
+	// 走到这里说明上游已以成功状态建立流; 具体状态码与响应头不经 pipeline 交出, 只记已连上。
+	m.round.setConnected(0, nil)
+	stream = streams.Map(stream, func(event *httpclient.StreamEvent) *httpclient.StreamEvent {
+		m.round.addEvent(event)
+		return event
+	})
 	if m.format != llm.APIFormatOpenAIResponse {
 		return stream, nil
 	}
@@ -317,7 +341,7 @@ func (m *conversionMiddleware) OnOutboundLlmResponse(_ context.Context, response
 }
 
 // sendConverted 经 axonhub pipeline 把客户端请求转换成渠道协议后请求上游, 响应再转换回客户端协议。
-func sendConverted(ctx context.Context, format llm.APIFormat, raw *httpclient.Request, channel model.Channel, outbound transformer.Outbound, streaming bool, upstreamModel string) (*upstreamResponse, error) {
+func sendConverted(ctx context.Context, format llm.APIFormat, raw *httpclient.Request, channel model.Channel, outbound transformer.Outbound, streaming bool, upstreamModel string, round *roundRecorder) (*upstreamResponse, error) {
 	var inbound transformer.Inbound
 	switch format {
 	case llm.APIFormatOpenAIResponse:
@@ -334,7 +358,7 @@ func sendConverted(ctx context.Context, format llm.APIFormat, raw *httpclient.Re
 	if err != nil {
 		return nil, err
 	}
-	middleware := &conversionMiddleware{channel: channel, format: outbound.APIFormat(), userAgent: raw.Headers.Get("User-Agent"), upstreamModel: upstreamModel}
+	middleware := &conversionMiddleware{channel: channel, format: outbound.APIFormat(), userAgent: raw.Headers.Get("User-Agent"), upstreamModel: upstreamModel, round: round}
 	// 流式响应要等消费方读完才能归还连接, 故只在提交流式结果那一处移交, 其余出口一律就地归还。
 	if closeIdle != nil {
 		defer func() {
@@ -379,7 +403,7 @@ func sendConverted(ctx context.Context, format llm.APIFormat, raw *httpclient.Re
 	err = events.Err()
 	events.Close()
 	if err == nil {
-		err = errors.New("upstream stream ended before first event")
+		err = errors.New(describeEarlyEOF(round))
 	}
 	return nil, err
 }

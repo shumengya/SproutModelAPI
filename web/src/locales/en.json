@@ -417,7 +417,27 @@
             "cancelRequest": "Cancel Current Request",
             "cancelFailed": "Failed to cancel current request",
             "waitingResponse": "Waiting for upstream response",
-            "responseStreaming": "Upstream responded; streaming is in progress"
+            "responseStreaming": "Upstream responded; streaming is in progress",
+            "trace": "Trace"
+        },
+        "trace": {
+            "clientRequest": "Client request",
+            "clientResponse": "Response to client",
+            "upstreamRequest": "To upstream",
+            "upstreamResponse": "Upstream response",
+            "round": "Round {index}",
+            "passthrough": "passthrough",
+            "converted": "converted",
+            "events": "{count} events",
+            "eventTypes": "Event types",
+            "notSent": "not sent yet",
+            "connected": "connected, no body yet",
+            "noResponse": "no response",
+            "notReturned": "not returned yet",
+            "noBody": "(no body)",
+            "truncated": "Body exceeds 512KB and was truncated",
+            "unavailable": "Trace unavailable (the request may have been cleared)",
+            "droppedRounds": "{count} earlier rounds omitted; only the latest 20 are kept"
         }
     },
     "channel": {

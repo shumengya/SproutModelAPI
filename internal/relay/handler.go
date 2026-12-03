@@ -108,6 +108,7 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			reasoningEffort = parsed.ReasoningEffort
 		}
 		request := newRequestState(c.Request.Context(), metadata.Model, reasoningEffort, group.ID, requestProtocol, string(raw.Body), c.GetInt("api_key_id"))
+		request.trace.setClientRequest(raw)
 		ctx := request.requestCtx
 		failedGrantID := 0 // 当前累计连续失败次数的授权 ID。
 		failures := 0      // 该授权包含首次请求的连续失败次数。
@@ -191,7 +192,7 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			cancelRound := func() {
 				cancelRoundCause(context.Canceled)
 			}
-			request.startRound(cancelRound, channel.Name+" · "+channelKey.Name, channelModel.UpstreamName(), targetProtocol)
+			round := request.startRound(cancelRound, channel.Name+" · "+channelKey.Name, channelModel.UpstreamName(), targetProtocol, passthrough)
 
 			roundStartedAt := time.Now() // 本轮上游调用的开始时间, 用于统计首个有效响应耗时。
 
@@ -201,9 +202,11 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			if err == nil {
 				timeoutSeconds := group.RelayConfig.MemberNonStreamResponseTimeoutSeconds // 非流式等待完整响应, 流式分支限制首个可提交响应的等待时间。
 				timeoutErr := errors.New("upstream non-stream response timeout")          // 具体错误用于区分超时与人工中止。
+				timeoutWhat := "non-stream response timeout"                                 // 超时后按本轮进展拼出可读原因时的前缀。
 				if metadata.Streaming {
 					timeoutSeconds = group.RelayConfig.MemberStreamFirstEventTimeoutSeconds
 					timeoutErr = errors.New("upstream stream first event timeout")
+					timeoutWhat = "stream first output timeout"
 				}
 				// 计时器取消本轮上下文, 让等待 HTTP 响应或暂存启动事件的调用及时返回。
 				timeoutTimer := time.AfterFunc(time.Duration(timeoutSeconds)*time.Second, func() {
@@ -211,16 +214,17 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 				})
 				// 客户端与渠道协议一致时直接透传, 其余组合通过 pipeline 转换。
 				if passthrough {
-					result, err = sendPassthrough(roundCtx, format, raw, channel, outbound, metadata.Streaming, channelModel.UpstreamName())
+					result, err = sendPassthrough(roundCtx, format, raw, channel, outbound, metadata.Streaming, channelModel.UpstreamName(), round)
 				} else {
-					result, err = sendConverted(roundCtx, format, raw, channel, outbound, metadata.Streaming, channelModel.UpstreamName())
+					result, err = sendConverted(roundCtx, format, raw, channel, outbound, metadata.Streaming, channelModel.UpstreamName(), round)
 				}
 				// 上游调用返回即结束首响应等待; Stop 失败说明已到期, 主动取消可避免等待异步回调完成。
 				if !timeoutTimer.Stop() {
 					cancelRoundCause(timeoutErr)
 				}
 				if context.Cause(roundCtx) == timeoutErr {
-					err = timeoutErr
+					// 一句超时看不出请求是否已到上游; 按本轮进展说明卡在哪一步, 尤其是上游以 200 建流后只发启动事件甚至一个事件都不发。
+					err = errors.New(describeStall(round, timeoutWhat, timeoutSeconds))
 					// 超时与响应返回同时发生时舍弃尚未提交的流结果, 避免把超时误记为成功。
 					if result != nil && result.events != nil {
 						result.events.Close()
@@ -232,14 +236,15 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			}
 
 			if err != nil {
-				// 记录本轮上游调用已经结束及其失败原因。
-				request.finishRound(err.Error())
 				// 父上下文结束说明客户端已经取消, 归还探测占用并以取消终态结束请求。
+				// 先于 finishRound: 取消原因要按"仍在等待上游"的状态写出, 而不是一句 context canceled。
 				if ctx.Err() != nil {
 					releaseRouteProbe(group, metadata.Model, target.GrantID)
 					request.markCanceled(ctx.Err(), "", nil)
 					return
 				}
+				// 记录本轮上游调用已经结束及其失败原因。
+				request.finishRound(err.Error())
 				// 仅人工中止本轮时不计失败也不等待; 响应超时属于真实失败并消耗尝试次数。
 				if context.Cause(roundCtx) == context.Canceled {
 					releaseRouteProbe(group, metadata.Model, target.GrantID)
@@ -298,6 +303,8 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 				_ = op.ChannelModelStatsUpdate(channelModel.ID, metrics)
 				_ = op.ChannelKeyStatsUpdate(channelKey.ID, metrics)
 				request.markCommitted(false)
+				request.trace.setClientResponseHead(http.StatusOK, c.Writer.Header())
+				request.trace.appendClientResponse(string(result.body))
 				n, err := c.Writer.Write(result.body)
 				if err == nil && n != len(result.body) {
 					err = io.ErrShortWrite
@@ -336,8 +343,10 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 					}
 					if !committed {
 						request.markCommitted(true)
+						request.trace.setClientResponseHead(http.StatusOK, c.Writer.Header())
 						committed = true
 					}
+					request.trace.appendClientResponse(encoded.String())
 					n, writeErr := c.Writer.Write(encoded.Bytes())
 					if writeErr == nil && n != encoded.Len() {
 						writeErr = io.ErrShortWrite

@@ -417,7 +417,27 @@
             "cancelRequest": "取消当前请求",
             "cancelFailed": "取消当前请求失败",
             "waitingResponse": "正在等待上游响应",
-            "responseStreaming": "上游已响应，流式传输正在进行"
+            "responseStreaming": "上游已响应，流式传输正在进行",
+            "trace": "链路"
+        },
+        "trace": {
+            "clientRequest": "客户端请求",
+            "clientResponse": "返回客户端",
+            "upstreamRequest": "发往上游",
+            "upstreamResponse": "上游响应",
+            "round": "第 {index} 轮",
+            "passthrough": "透传",
+            "converted": "协议转换",
+            "events": "{count} 个事件",
+            "eventTypes": "事件类型",
+            "notSent": "尚未发出",
+            "connected": "已建立连接，未收到正文",
+            "noResponse": "未收到响应",
+            "notReturned": "尚未返回",
+            "noBody": "（无正文）",
+            "truncated": "正文超过 512KB，已截断",
+            "unavailable": "链路记录不可用（请求可能已被清理）",
+            "droppedRounds": "更早的 {count} 轮已省略，只保留最近 20 轮"
         }
     },
     "channel": {

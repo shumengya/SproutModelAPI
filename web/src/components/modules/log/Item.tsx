@@ -5,7 +5,8 @@ import JsonView from '@uiw/react-json-view';
 import { githubDarkTheme } from '@uiw/react-json-view/githubDark';
 import { githubLightTheme } from '@uiw/react-json-view/githubLight';
 import { useTheme } from '@/provider/theme';
-import { type RelayLogOverview, useLogRequestBody, useLogResponseBody, useStopRequest } from '@/api/log';
+import { type RelayLogOverview, useLogRequestBody, useLogResponseBody, useLogTrace, useStopRequest } from '@/api/log';
+import { TraceView } from './Trace';
 import { useGroupRoute } from '@/api/group';
 import { Protocol } from '@/api/channel';
 import { getModelIcon } from '@/lib/model-icons';
@@ -65,8 +66,11 @@ const PROTOCOL_LABELS: Record<number, string> = {
     [Protocol.GeminiContents]: 'Gemini',
 };
 
+// COMPACT_METRICS 是列表行展示的指标: 行要压扁才能一屏看到更多日志, 缓存与写缓存等细项留给详情弹窗。
+const COMPACT_METRICS = new Set(['time', 'apiKey', 'firstToken', 'duration', 'prompt', 'completion', 'cost']);
+
 // LogMetrics 渲染时间、API Key、耗时、费用和 Token 指标; card 变体用于卡片栅格, footer 变体用于弹窗底部。
-function LogMetrics({ log, now, brandColor, variant }: { log: RelayLogOverview; now: number; brandColor: string; variant: 'card' | 'footer' }) {
+function LogMetrics({ log, now, brandColor, variant }: { log: RelayLogOverview; now: number; brandColor: string; variant: 'compact' | 'footer' }) {
     const cachedTokens = log.usage.prompt_tokens_details?.cached_tokens ?? 0;
     // 缓存率取输入缓存占全部输入 Token 的比例, 无输入时为零。
     const cacheRate = log.usage.prompt_tokens > 0 ? Math.round((cachedTokens / log.usage.prompt_tokens) * 100) : 0;
@@ -97,11 +101,12 @@ function LogMetrics({ log, now, brandColor, variant }: { log: RelayLogOverview; 
         { key: 'cost', Icon: DollarSign, iconClassName: 'size-3.5 shrink-0 text-emerald-500', value: log.cost.toFixed(6), cellClassName: 'whitespace-nowrap col-span-4 md:col-span-1' },
     ];
 
-    return metrics.map((metric) => (
+    const visible = variant === 'compact' ? metrics.filter((metric) => COMPACT_METRICS.has(metric.key)) : metrics;
+    return visible.map((metric) => (
         <div
             key={metric.key}
             title={metric.key === 'apiKey' ? log.api_key_name : undefined}
-            className={cn('flex min-w-0 items-center gap-1.5', variant === 'card' && metric.cellClassName)}
+            className={cn('flex min-w-0 items-center gap-1', variant === 'compact' && 'shrink-0')}
         >
             <metric.Icon className={metric.iconClassName} style={metric.iconStyle} />
             <span>{metric.value}</span>
@@ -170,11 +175,12 @@ function JsonContent({ content, fallbackText }: { content: string | object | und
 function LogDetail({ log, now, errorRounds }: { log: RelayLogOverview; now: number; errorRounds: ObservedRound[] }) {
     const t = useTranslations('log.card');
     const statusT = useTranslations('log.status');
-    const [leftTab, setLeftTab] = useState<'request' | 'group'>('group');
+    const [leftTab, setLeftTab] = useState<'trace' | 'request' | 'group'>('trace');
     const [rounds, setRounds] = useState<ObservedRound[]>(errorRounds);
     const [observedRoundKey, setObservedRoundKey] = useState(''); // observedRoundKey 是已记入 rounds 的最近一次日志快照, 用于跳过重复渲染。
     const [detailReady, setDetailReady] = useState(false); // 展开动画结束后才允许加载详情数据。
     const requestBody = useLogRequestBody(log.id, log.started_at, detailReady && leftTab === 'request');
+    const trace = useLogTrace(log.id, log.started_at, detailReady && leftTab === 'trace', log.status === 'running' || log.status === 'committed');
     const responseBody = useLogResponseBody(log.id, log.started_at, detailReady && log.status === 'success');
     const { data: route } = useGroupRoute(log.group_id, log.model, detailReady);
     const stopRequest = useStopRequest();
@@ -249,9 +255,13 @@ function LogDetail({ log, now, errorRounds }: { log: RelayLogOverview; now: numb
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 h-full min-h-0">
                     <div className="flex flex-col rounded-2xl border border-border bg-muted/30 overflow-hidden min-h-0">
                         <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-muted/50 pl-1 pr-3 md:pr-4">
-                            <Tabs value={leftTab} onValueChange={(value) => setLeftTab(value as 'request' | 'group')}>
+                            <Tabs value={leftTab} onValueChange={(value) => setLeftTab(value as 'trace' | 'request' | 'group')}>
                                 <TabsList variant="text" className="p-0">
-                                    <TabsTrigger value="group" className="pr-0">
+                                    <TabsTrigger value="trace" className="pr-0">
+                                        {t('trace')}
+                                    </TabsTrigger>
+                                    <span aria-hidden="true" className="mx-1 inline-flex h-full -translate-y-px items-center text-sm font-medium leading-none text-muted-foreground/50">/</span>
+                                    <TabsTrigger value="group" className="px-0">
                                         {t('group')}
                                     </TabsTrigger>
                                     <span aria-hidden="true" className="mx-1 inline-flex h-full -translate-y-px items-center text-sm font-medium leading-none text-muted-foreground/50">/</span>
@@ -271,6 +281,8 @@ function LogDetail({ log, now, errorRounds }: { log: RelayLogOverview; now: numb
                                 <div className="flex h-full items-center justify-center">
                                     <Loader2 className="size-5 animate-spin text-muted-foreground" />
                                 </div>
+                            ) : leftTab === 'trace' ? (
+                                <TraceView trace={trace.data} isLoading={trace.isLoading} error={trace.error} />
                             ) : leftTab === 'request' ? (
                                 requestBody.isLoading ? (
                                     <div className="flex h-full items-center justify-center">
@@ -482,19 +494,17 @@ function LogCardBody({ log }: { log: RelayLogOverview }) {
     return (
         <>
             <MorphingDialogTrigger
-                className="rounded-3xl border border-border bg-card w-full text-left"
+                className="rounded-xl border border-border bg-card w-full text-left"
             >
-                <div className="p-4 grid grid-cols-[auto_1fr] gap-4 items-start">
-                    <Icon aria-hidden="true" className={cn('hidden md:block', iconClassName)} width={40} height={40} />
-                    <div className="min-w-0 flex flex-col gap-3 col-span-2 md:col-span-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 text-sm">
-                            <span className="flex w-full min-w-0 items-center gap-2 md:w-auto">
-                                <span className="shrink-0 text-xs text-muted-foreground/70"><span className="md:hidden">{PROTOCOL_LABELS[log.protocol]?.charAt(0) ?? '-'}</span><span className="hidden md:inline">{PROTOCOL_LABELS[log.protocol] ?? '-'}</span></span>
-                                <span className="font-semibold text-card-foreground truncate">
-                                    {log.model || t('unknownModel')}
-                                </span>
+                <div className="flex items-center gap-3 px-3 py-2">
+                    <Icon aria-hidden="true" className={cn('hidden shrink-0 md:block', iconClassName)} width={22} height={22} />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0.5">
+                            <span className="flex min-w-0 items-center gap-1.5 text-sm">
+                                <span className="shrink-0 text-[11px] text-muted-foreground/70">{PROTOCOL_LABELS[log.protocol] ?? '-'}</span>
+                                <span className="truncate font-semibold text-card-foreground">{log.model || t('unknownModel')}</span>
                                 {log.reasoning_effort && (
-                                    <Badge variant="secondary" className="max-w-32 bg-violet-500/10 px-1.5 py-0 text-xs text-violet-700 dark:text-violet-300">
+                                    <Badge variant="secondary" className="max-w-24 shrink-0 bg-violet-500/10 px-1 py-0 text-[11px] text-violet-700 dark:text-violet-300">
                                         <Brain aria-hidden="true" />
                                         <span className="truncate">{log.reasoning_effort}</span>
                                     </Badge>
@@ -502,28 +512,24 @@ function LogCardBody({ log }: { log: RelayLogOverview }) {
                                 {requestRunning
                                     ? <Loader2 className={cn('size-3.5 shrink-0 animate-spin', log.status === 'committed' ? 'text-green-500' : log.round > 1 ? 'text-red-500' : 'text-muted-foreground/50')} />
                                     : <ArrowRight className="size-3.5 shrink-0 text-muted-foreground/50" />}
-                            </span>
-                            <span className="flex w-full min-w-0 items-center gap-2 md:w-auto">
-                                <span className="shrink-0 text-xs text-muted-foreground/70"><span className="md:hidden">{PROTOCOL_LABELS[log.target_protocol]?.charAt(0) ?? '-'}</span><span className="hidden md:inline">{PROTOCOL_LABELS[log.target_protocol] ?? '-'}</span></span>
+                                <span className="shrink-0 text-[11px] text-muted-foreground/70">{PROTOCOL_LABELS[log.target_protocol] ?? '-'}</span>
                                 <Badge
                                     variant="secondary"
-                                    className="shrink-0 text-xs px-1.5 py-0"
+                                    className="max-w-56 shrink-0 px-1.5 py-0 text-[11px]"
                                     style={{ backgroundColor: `${brandColor}15`, color: brandColor }}
                                 >
-                                    {log.target_channel_key || '-'}
+                                    <span className="truncate">{log.target_channel_key || '-'}</span>
                                 </Badge>
-                                <span className="text-muted-foreground truncate">
-                                    {actualModel}
-                                </span>
+                                {actualModel !== log.model && <span className="truncate text-xs text-muted-foreground">{actualModel}</span>}
+                            </span>
+                            <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] tabular-nums text-muted-foreground">
+                                <LogMetrics log={log} now={now} brandColor={brandColor} variant="compact" />
                             </span>
                         </div>
-                        <div className="grid grid-cols-20 gap-x-4 gap-y-2 text-xs tabular-nums text-muted-foreground md:grid-cols-11">
-                            <LogMetrics log={log} now={now} brandColor={brandColor} variant="card" />
-                        </div>
                         {visibleError && (
-                            <div className="p-2.5 rounded-xl bg-destructive/10 border border-destructive/20 overflow-hidden">
-                                <p className="text-xs text-destructive line-clamp-1 whitespace-pre-line">{log.status === 'running' ? `${t('retryIndex', { index: log.round })}: ` : ''}{visibleError}</p>
-                            </div>
+                            <p className="truncate text-[11px] text-destructive" title={visibleError}>
+                                {log.status === 'running' ? `${t('retryIndex', { index: log.round })}: ` : ''}{visibleError}
+                            </p>
                         )}
                     </div>
                 </div>

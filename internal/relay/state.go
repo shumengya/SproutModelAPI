@@ -2,6 +2,7 @@ package relay
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -50,6 +51,9 @@ type RequestState struct {
 	Error          string         `json:"error,omitempty"`  // 最新一轮的失败原因, 请求结束后即为最终错误。
 
 	requestBody  string // 客户端原始请求体, 体积大故不进状态流, 由独立接口按需拉取。
+	trace        *traceRecorder // 客户端与各轮上游的完整往返记录, 同样按需拉取。
+	round        *roundRecorder // 最新一轮的链路记录入口。
+	canceledByUser bool         // 请求是从日志页手动取消的, 而非客户端断开。
 	responseBody string // 聚合后的完整最终响应体, 同样按需拉取。
 	apiKeyID     int    // 发起请求的 API Key ID, 用于请求完成后的归属统计。
 
@@ -86,6 +90,7 @@ func newRequestState(ctx context.Context, modelName, reasoningEffort string, gro
 		Protocol:        protocol,
 		GroupID:         groupID,
 		requestBody:     body,
+		trace:           &traceRecorder{},
 		apiKeyID:        apiKeyID,
 		requestCtx:      requestCtx,
 		requestCancel:   requestCancel,
@@ -99,8 +104,8 @@ func newRequestState(ctx context.Context, modelName, reasoningEffort string, gro
 	return request
 }
 
-// startRound 记录本轮选中的目标并进入上游请求, cancel 供人工中止本轮, 返回递增的轮次序号。
-func (r *RequestState) startRound(cancel context.CancelFunc, channelKeyName, modelName string, protocol model.Protocol) int {
+// startRound 记录本轮选中的目标并进入上游请求, cancel 供人工中止本轮, 返回本轮的链路记录入口。
+func (r *RequestState) startRound(cancel context.CancelFunc, channelKeyName, modelName string, protocol model.Protocol, passthrough bool) *roundRecorder {
 	mu.Lock()
 	defer mu.Unlock()
 
@@ -114,8 +119,9 @@ func (r *RequestState) startRound(cancel context.CancelFunc, channelKeyName, mod
 	r.Sending = true
 	r.Error = ""
 	r.roundCancel = cancel
+	r.round = r.trace.startRound(r.Round, channelKeyName, modelName, protocol, passthrough)
 	publishRequestLocked(r)
-	return r.Round
+	return r.round
 }
 
 // finishRound 记录本轮上游结果, errText 为空表示已取得可提交响应。
@@ -126,6 +132,7 @@ func (r *RequestState) finishRound(errText string) {
 	r.Sending = false
 	r.Error = errText
 	r.roundCancel = nil
+	r.round.finish(errText)
 	publishRequestLocked(r)
 }
 
@@ -169,6 +176,7 @@ func CancelRequest(id uint64) {
 	}
 	cancel := request.requestCancel
 	request.requestCancel = nil
+	request.canceledByUser = true
 	mu.Unlock()
 
 	if cancel != nil {
@@ -230,8 +238,8 @@ func (r *RequestState) markFailed(err error, responseBody string, usage *llm.Usa
 	defer mu.Unlock()
 
 	if r.requestCtx.Err() != nil {
+		r.Error = r.cancelMessageLocked()
 		r.Status = StatusCanceled
-		r.Error = r.requestCtx.Err().Error()
 	} else {
 		r.Status = StatusFailed
 		r.Error = err.Error()
@@ -247,12 +255,37 @@ func (r *RequestState) markCanceled(err error, responseBody string, usage *llm.U
 	mu.Lock()
 	defer mu.Unlock()
 
+	r.Error = r.cancelMessageLocked()
 	r.Status = StatusCanceled
-	r.Error = err.Error()
+	if r.Sending {
+		r.round.finish(r.Error)
+	}
 	if responseBody != "" {
 		r.responseBody = responseBody
 	}
 	r.finishLocked(usage)
+}
+
+// cancelMessageLocked 说明请求是在哪个阶段, 被谁取消的; 调用方必须持有锁。
+// 一句 context canceled 分不清是客户端等不及了、日志页手动取消, 还是上游一直不出字,
+// 而这几种情况的排查方向完全不同, 故按当时的状态写清楚。
+func (r *RequestState) cancelMessageLocked() string {
+	who := "client disconnected"
+	if r.canceledByUser {
+		who = "canceled from the log page"
+	}
+	switch {
+	case !r.streamStarted.IsZero():
+		return fmt.Sprintf("%s during streaming, %.1fs after the first output", who, time.Since(r.streamStarted).Seconds())
+	case r.Status == StatusCommitted:
+		return who + " while the response was being written"
+	case r.Sending:
+		return fmt.Sprintf("%s while waiting for upstream output (round %d, %s, waited %.1fs)", who, r.Round, r.TargetChannelKey, time.Since(r.RoundStartedAt).Seconds())
+	case r.Round > 0 && r.Error != "":
+		return fmt.Sprintf("%s while waiting to retry after round %d failed: %s", who, r.Round, r.Error)
+	default:
+		return who + " before any upstream request was sent"
+	}
 }
 
 // finishLocked 写入用量和费用, 发布终态, 更新请求级统计并裁剪历史; 调用方必须持有锁。
@@ -369,6 +402,18 @@ func RequestBody(id uint64) string {
 		return request.requestBody
 	}
 	return ""
+}
+
+// Trace 返回指定请求的链路记录, 记录不存在时第二个返回值为 false。
+func Trace(id uint64) (RequestTrace, bool) {
+	mu.Lock()
+	request := requests[id]
+	mu.Unlock()
+
+	if request == nil {
+		return RequestTrace{}, false
+	}
+	return request.trace.snapshot(), true
 }
 
 // ResponseBody 返回指定请求当前保存的响应体, 记录不存在或响应未完成时返回空串。
