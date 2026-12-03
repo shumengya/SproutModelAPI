@@ -5,7 +5,7 @@ import { useNowVersion } from '@/api/update';
 import { Button } from '@/components/ui/button';
 
 const APP_VERSION = import.meta.env.VITE_APP_VERSION || 'unknown'; // 当前前端构建对应的应用版本。
-const GITHUB_REPO = import.meta.env.VITE_GITHUB_REPO || 'https://github.com/bestruirui/octopus'; // 项目仓库地址。
+const GITHUB_REPO = import.meta.env.VITE_GITHUB_REPO || 'https://github.com/shumengya/SproutModelAPI'; // 项目仓库地址。
 
 // SettingInfo 展示版本信息，前后端版本不一致时提供清理浏览器缓存的入口。
 // 在线更新已关闭：它会从原项目的 Release 覆盖本程序，升级改为手动部署。
