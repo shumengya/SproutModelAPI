@@ -160,9 +160,11 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 				continue
 			}
 
-			// 将本轮授权的上游模型写入请求体; Gemini 的模型在路径上, 请求体多出 model 字段会被上游当作未知字段拒绝。
+			// 将本轮授权的上游模型写入请求体, 供同协议透传使用; 客户端用的可能是映射后的对外名称, 发往上游必须换回上游名称。
+			// 跨协议转换由 sendConverted 在统一请求上换模型; Gemini 的模型在路径上, 透传地址由出站转换器按上游名称拼出,
+			// 请求体多出 model 字段反会被 Gemini 上游当作未知字段拒绝。
 			if format != llm.APIFormatGeminiContents {
-				raw.Body, err = sjson.SetBytes(raw.Body, "model", channelModel.Name)
+				raw.Body, err = sjson.SetBytes(raw.Body, "model", channelModel.UpstreamName())
 				if err != nil {
 					request.markFailed(err, "", nil)
 					rejectRequest(c, inbound, err)
@@ -189,7 +191,7 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			cancelRound := func() {
 				cancelRoundCause(context.Canceled)
 			}
-			request.startRound(cancelRound, channel.Name+" · "+channelKey.Name, channelModel.Name, targetProtocol)
+			request.startRound(cancelRound, channel.Name+" · "+channelKey.Name, channelModel.UpstreamName(), targetProtocol)
 
 			roundStartedAt := time.Now() // 本轮上游调用的开始时间, 用于统计首个有效响应耗时。
 
@@ -209,9 +211,9 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 				})
 				// 客户端与渠道协议一致时直接透传, 其余组合通过 pipeline 转换。
 				if passthrough {
-					result, err = sendPassthrough(roundCtx, format, raw, channel, outbound, metadata.Streaming, channelModel.Name)
+					result, err = sendPassthrough(roundCtx, format, raw, channel, outbound, metadata.Streaming, channelModel.UpstreamName())
 				} else {
-					result, err = sendConverted(roundCtx, format, raw, channel, outbound, metadata.Streaming)
+					result, err = sendConverted(roundCtx, format, raw, channel, outbound, metadata.Streaming, channelModel.UpstreamName())
 				}
 				// 上游调用返回即结束首响应等待; Stop 失败说明已到期, 主动取消可避免等待异步回调完成。
 				if !timeoutTimer.Stop() {

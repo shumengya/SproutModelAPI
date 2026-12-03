@@ -3,6 +3,7 @@ package op
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -40,6 +41,7 @@ func ChannelStatsList() []model.ChannelStats {
 		modelsByChannel[channelModel.ChannelID] = append(modelsByChannel[channelModel.ChannelID], model.ChannelModelStats{
 			ModelID:      channelModel.ID,
 			ModelName:    channelModel.Name,
+			UpstreamName: channelModel.UpstreamName(),
 			StatsMetrics: channelModel.StatsMetrics,
 		})
 	}
@@ -214,6 +216,15 @@ func normalizeChannelDetail(detail *model.ChannelDetail) error {
 			return fmt.Errorf("channel model name is required")
 		}
 	}
+	// 映射只保留指向本渠道模型且与对外名称不同的条目, 空映射与同名映射都等于没有映射。
+	upstreams := make(map[string]string, len(detail.ModelUpstreams))
+	for name, upstream := range detail.ModelUpstreams {
+		name, upstream = strings.TrimSpace(name), strings.TrimSpace(upstream)
+		if upstream != "" && upstream != name && slices.Contains(detail.Models, name) {
+			upstreams[name] = upstream
+		}
+	}
+	detail.ModelUpstreams = upstreams
 	for i := range detail.Grants {
 		detail.Grants[i].ModelName = strings.TrimSpace(detail.Grants[i].ModelName)
 		detail.Grants[i].KeyName = strings.TrimSpace(detail.Grants[i].KeyName)
@@ -227,7 +238,7 @@ func syncChannelChildren(tx *gorm.DB, channelID int, detail *model.ChannelDetail
 	if err := syncChannelKeys(tx, channelID, detail.Keys); err != nil {
 		return err
 	}
-	if err := syncChannelModels(tx, channelID, detail.Models); err != nil {
+	if err := syncChannelModels(tx, channelID, detail.Models, detail.ModelUpstreams); err != nil {
 		return err
 	}
 	return syncChannelGrants(tx, channelID, detail.Grants)
@@ -446,11 +457,15 @@ func channelDetail(channel model.Channel) model.ChannelDetail {
 	sort.Slice(detail.Keys, func(i, j int) bool { return detail.Keys[i].Name < detail.Keys[j].Name })
 
 	detail.Models = make([]string, 0)
+	detail.ModelUpstreams = make(map[string]string)
 	modelNameByID := make(map[int]string)
 	for _, channelModel := range channelModelCache.GetAll() {
 		if channelModel.ChannelID == channel.ID {
 			detail.Models = append(detail.Models, channelModel.Name)
 			modelNameByID[channelModel.ID] = channelModel.Name
+			if channelModel.Upstream != "" {
+				detail.ModelUpstreams[channelModel.Name] = channelModel.Upstream
+			}
 		}
 	}
 	sort.Strings(detail.Models)
@@ -529,9 +544,9 @@ func syncChannelKeys(tx *gorm.DB, channelID int, requested []model.ChannelKeyCon
 	return nil
 }
 
-// syncChannelModels 按提交的模型名称集合新增与删除渠道模型。
-// 模型在渠道内按名称唯一, 除名称外无可更新字段, 故提交侧直接给名称; 删除模型会级联删除其渠道授权。
-func syncChannelModels(tx *gorm.DB, channelID int, requested []string) error {
+// syncChannelModels 按提交的对外名称集合新增与删除渠道模型, 并写入各模型的上游映射。
+// 模型在渠道内按对外名称唯一, 唯一可更新的是上游映射; 改名即删旧建新, 删除模型会级联删除其渠道授权。
+func syncChannelModels(tx *gorm.DB, channelID int, requested []string, upstreams map[string]string) error {
 	var existing []model.ChannelModel
 	if err := tx.Where("channel_id = ?", channelID).Find(&existing).Error; err != nil {
 		return fmt.Errorf("failed to load channel models: %w", err)
@@ -541,11 +556,17 @@ func syncChannelModels(tx *gorm.DB, channelID int, requested []string) error {
 		existingByName[channelModel.Name] = channelModel
 	}
 	for _, requestedModel := range requested {
-		if _, ok := existingByName[requestedModel]; ok {
+		upstream := upstreams[requestedModel]
+		if current, ok := existingByName[requestedModel]; ok {
+			if current.Upstream != upstream {
+				if err := tx.Model(&model.ChannelModel{}).Where("id = ?", current.ID).Update("upstream", upstream).Error; err != nil {
+					return fmt.Errorf("failed to update channel model upstream: %w", err)
+				}
+			}
 			delete(existingByName, requestedModel)
 			continue
 		}
-		if err := tx.Create(&model.ChannelModel{ChannelID: channelID, Name: requestedModel}).Error; err != nil {
+		if err := tx.Create(&model.ChannelModel{ChannelID: channelID, Name: requestedModel, Upstream: upstream}).Error; err != nil {
 			return fmt.Errorf("failed to create channel model: %w", err)
 		}
 	}

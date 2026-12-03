@@ -502,7 +502,12 @@
             "detectAll": "檢測全部協議",
             "detectTest": "測試",
             "detectSummary": "{passed}/{total} 通過",
-            "detectNeedModels": "先在憑據和模型頁新增憑據與模型"
+            "detectNeedModels": "先在憑據和模型頁新增憑據與模型",
+            "modelRename": "改名 / 對應上游模型",
+            "modelAddAlias": "新增別名（指向同一上游模型）",
+            "modelExposedPlaceholder": "對外名稱，如 claude-sota",
+            "modelUpstreamPlaceholder": "上游模型名",
+            "modelNameTaken": "模型名 {name} 已存在"
         }
     }
 }

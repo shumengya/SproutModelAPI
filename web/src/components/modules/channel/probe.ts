@@ -34,7 +34,9 @@ export function useModelProbe(detection: ProtocolDetection) {
                 toast.warning(t('modelRefreshEmpty'));
                 return;
             }
-            const added = fetched.map(({ name }) => name).filter((name) => !state.models.includes(name));
+            // 已被某个对外名称映射过去的上游模型不再重复加入, 否则改过名的模型每次刷新都会以原名冒出来。
+            const mapped = new Set(Object.values(state.upstreams));
+            const added = fetched.map(({ name }) => name).filter((name) => !state.models.includes(name) && !mapped.has(name));
             const next = { ...state, models: [...state.models, ...added] };
             setState(next);
             toast.success(t('modelRefreshSuccess', { count: fetched.length }));

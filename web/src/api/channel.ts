@@ -63,7 +63,8 @@ export type ChannelDetail = {
     anthropic_message_path: string;
     gemini_path: string; // Gemini 版本前缀，如 /v1beta；后端在其后拼 /models/{model}:generateContent。
     keys: ChannelKey[];
-    models: string[]; // 上游模型名称；模型除名称外没有界面用得上的字段。
+    models: string[]; // 对外模型名称，客户端按它请求。
+    model_upstreams: Record<string, string>; // 对外名称 -> 实际请求的上游模型名，只含两者不同的模型。
     grants: ChannelGrant[];
     proxy: boolean;
     custom_header: CustomHeader[];
@@ -75,7 +76,8 @@ export type ChannelDetail = {
 // ChannelModelStats 是单个渠道模型的累计统计，自带名称。
 export type ChannelModelStats = StatsMetrics & {
     model_id: number;
-    model_name: string;
+    model_name: string; // 对外模型名称。
+    upstream_name: string; // 实际请求的上游模型名。
 };
 
 // ChannelStats 是单个渠道及其模型的累计统计，自带名称与启停状态。
@@ -114,7 +116,7 @@ export type ChannelStatsFormatted = {
 // 名称可为空：探测常发生在渠道尚未命名时，后端只要求地址非空。
 // 不带协议：后端一次同时探 OpenAI、Anthropic 与 Gemini 三侧，协议支持由各侧响应决定。
 type FetchModelRequest = {
-    channel: Omit<ChannelDetail, 'id' | 'keys' | 'models' | 'grants'>;
+    channel: Omit<ChannelDetail, 'id' | 'keys' | 'models' | 'model_upstreams' | 'grants'>;
     key: string;
 };
 

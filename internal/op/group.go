@@ -58,6 +58,7 @@ func GroupRouteCandidates(group model.Group, modelName string) []model.GroupRout
 	// 先按模型名筛出授权并按渠道归拢, 避免每个分组项都扫一遍全部授权。
 	grantsByChannel := make(map[int][]model.GroupRouteCandidate)
 	for _, grant := range channelGrantCache.GetAll() {
+		// 客户端按对外名称请求, 映射到的上游原名不算: 想让原名也能用, 就再加一行同名模型。
 		channelModel, ok := channelModelCache.Get(grant.ChannelModelID)
 		if !ok || channelModel.Name != modelName {
 			continue

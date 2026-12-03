@@ -1,5 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
-import { AlertTriangle, Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, Eraser, Loader2, Minus, Plus, RefreshCw, Trash2, X, Zap, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, CopyPlus, Eraser, Loader2, Minus, Pencil, Plus, RefreshCw, Trash2, X, Zap, type LucideIcon } from 'lucide-react';
+import { toast } from 'sonner';
 import { useTranslations } from 'use-intl';
 import { PROTOCOL_LABELS } from '@/api/channel';
 import { Input } from '@/components/ui/input';
@@ -15,9 +16,12 @@ import { IconButton } from '@/components/common/IconButton';
 import { cn } from '@/lib/utils';
 import { useModelProbe } from './probe';
 import { ALL_PROTOCOLS, cellKey, isConclusive, type ProtocolDetection } from './detect';
-import { grantKey, type ChannelFormState } from './state';
+import { grantKey, upstreamOf, type ChannelFormState } from './state';
 
 type SetFormState = Dispatch<SetStateAction<ChannelFormState>>;
+
+// ModelEditing 是模型行的编辑态: rename 改对外名称与上游映射, alias 以该行的上游模型新建一个对外名称。
+type ModelEditing = { mode: 'rename' | 'alias'; model: string; name: string; upstream: string };
 
 // CellView 是一格协议状态的展示结论，覆盖范围内多个组合时取汇总。
 type CellView = 'pending' | 'pass' | 'fail' | 'warn' | 'partial' | 'granted' | 'none';
@@ -156,7 +160,51 @@ export function FormGrants({ state, setState, detection }: {
     const removeModel = (modelName: string) => {
         const grants = new Map(state.grants);
         for (const keyName of keyNames) grants.delete(grantKey(modelName, keyName));
-        setState({ ...state, models: state.models.filter((m) => m !== modelName), grants });
+        const upstreams = { ...state.upstreams };
+        delete upstreams[modelName];
+        setState({ ...state, models: state.models.filter((m) => m !== modelName), upstreams, grants });
+    };
+
+    const [editing, setEditing] = useState<ModelEditing | null>(null);
+
+    // commitEditing 落实模型行的编辑。对外名称在渠道内唯一: 选路按它找授权, 重名时无法确定该转给哪个上游模型。
+    // rename: 授权随名称搬过去; 上游模型变了则旧检测结果不再适用, 立即重测。
+    // alias: 新名称指向同一上游模型, 协议支持相同, 直接复制授权而不再发检测请求。
+    const commitEditing = () => {
+        if (!editing) return;
+        const name = editing.name.trim();
+        const upstream = editing.upstream.trim() || name;
+        if (!name) return;
+        if (name !== editing.model && state.models.includes(name)) {
+            toast.error(t('modelNameTaken', { name }));
+            return;
+        }
+        const grants = new Map(state.grants);
+        const upstreams = { ...state.upstreams };
+        let models: string[];
+        if (editing.mode === 'rename') {
+            models = state.models.map((m) => (m === editing.model ? name : m));
+            for (const keyName of keyNames) {
+                const protocols = grants.get(grantKey(editing.model, keyName));
+                grants.delete(grantKey(editing.model, keyName));
+                if (protocols !== undefined) grants.set(grantKey(name, keyName), protocols);
+            }
+            delete upstreams[editing.model];
+        } else {
+            const index = state.models.indexOf(editing.model);
+            models = [...state.models.slice(0, index + 1), name, ...state.models.slice(index + 1)];
+            for (const keyName of keyNames) {
+                const protocols = grants.get(grantKey(editing.model, keyName));
+                if (protocols !== undefined) grants.set(grantKey(name, keyName), protocols);
+            }
+        }
+        if (upstream !== name) upstreams[name] = upstream;
+        const next = { ...state, models, upstreams, grants };
+        setState(next);
+        setEditing(null);
+        if (editing.mode === 'rename' && upstream !== upstreamOf(state, editing.model)) {
+            void detection.detect(next, { models: [name], keyNames, protocols: ALL_PROTOCOLS });
+        }
     };
 
     // 自定义模型加入后立即对全部凭据检测四种协议, 授权由结果写入, 不再预设协议。
@@ -252,9 +300,45 @@ export function FormGrants({ state, setState, detection }: {
                         const granted = keyNames.filter(
                             (keyName) => (state.grants.get(grantKey(modelName, keyName)) ?? 0) !== 0
                         ).length;
+                        const upstream = state.upstreams[modelName];
+                        const rowEditing = editing?.model === modelName ? editing : null;
                         return (
                             <div key={modelName} className="border-b border-border last:border-0">
-                                <div className="flex items-center gap-1 px-3 py-1.5">
+                                {rowEditing && (
+                                    // 编辑行: 左为对外名称 (客户端请求用), 右为实际请求的上游模型名。
+                                    <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted/30">
+                                        <Input
+                                            autoFocus
+                                            value={rowEditing.name}
+                                            onChange={(e) => setEditing({ ...rowEditing, name: e.target.value })}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') { e.preventDefault(); commitEditing(); }
+                                                if (e.key === 'Escape') setEditing(null);
+                                            }}
+                                            placeholder={t('modelExposedPlaceholder')}
+                                            className="h-7 flex-1 rounded-lg text-sm"
+                                        />
+                                        <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
+                                        <Input
+                                            value={rowEditing.upstream}
+                                            onChange={(e) => setEditing({ ...rowEditing, upstream: e.target.value })}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') { e.preventDefault(); commitEditing(); }
+                                                if (e.key === 'Escape') setEditing(null);
+                                            }}
+                                            disabled={rowEditing.mode === 'alias'}
+                                            placeholder={t('modelUpstreamPlaceholder')}
+                                            className="h-7 flex-1 rounded-lg font-mono text-xs"
+                                        />
+                                        <IconButton onClick={commitEditing} disabled={!rowEditing.name.trim()} className="size-7" tip={t('save')}>
+                                            <Check className="size-3.5" />
+                                        </IconButton>
+                                        <IconButton onClick={() => setEditing(null)} className="size-7" tip={t('cancel')}>
+                                            <X className="size-3.5" />
+                                        </IconButton>
+                                    </div>
+                                )}
+                                <div className={cn('group/model flex items-center gap-1 px-3 py-1.5', rowEditing?.mode === 'rename' && 'hidden')}>
                                     <button
                                         type="button"
                                         onClick={() => setExpanded((prev) => {
@@ -266,10 +350,33 @@ export function FormGrants({ state, setState, detection }: {
                                     >
                                         <ChevronRight className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${isOpen ? 'rotate-90' : ''}`} />
                                         <span className="text-sm truncate">{modelName}</span>
+                                        {/* 有映射时标出实际请求的上游模型, 否则看不出这一行到底调的是谁。 */}
+                                        {upstream && (
+                                            <span className="flex min-w-0 items-center gap-0.5 text-xs text-muted-foreground">
+                                                <ArrowRight className="size-3 shrink-0" />
+                                                <span className="truncate font-mono">{upstream}</span>
+                                            </span>
+                                        )}
                                         <span className="text-xs text-muted-foreground tabular-nums shrink-0">
                                             {granted}/{keyNames.length}
                                         </span>
                                     </button>
+                                    <span className="flex shrink-0 items-center opacity-0 transition-opacity group-hover/model:opacity-100 focus-within:opacity-100">
+                                        <IconButton
+                                            onClick={() => setEditing({ mode: 'rename', model: modelName, name: modelName, upstream: upstreamOf(state, modelName) })}
+                                            className="size-7"
+                                            tip={t('modelRename')}
+                                        >
+                                            <Pencil className="size-3.5" />
+                                        </IconButton>
+                                        <IconButton
+                                            onClick={() => setEditing({ mode: 'alias', model: modelName, name: '', upstream: upstreamOf(state, modelName) })}
+                                            className="size-7"
+                                            tip={t('modelAddAlias')}
+                                        >
+                                            <CopyPlus className="size-3.5" />
+                                        </IconButton>
+                                    </span>
                                     <GrantCells
                                         state={state} detection={detection}
                                         models={[modelName]} keyNames={keyNames}

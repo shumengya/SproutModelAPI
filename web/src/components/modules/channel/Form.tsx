@@ -160,7 +160,10 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
         if (!canSubmit) return;
         const detail = toChannelDetail(state, channel?.id ?? 0);
         if (channel) {
-            updateChannel.mutate(detail, { onSuccess: () => setIsOpen(false) });
+            updateChannel.mutate(detail, {
+                onSuccess: () => setIsOpen(false),
+                onError: (error) => toast.error(error.message),
+            });
         } else {
             createChannel.mutate(detail, {
                 onSuccess: () => setIsOpen(false),

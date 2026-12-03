@@ -62,6 +62,7 @@ func LLMCleanupGhosts(ctx context.Context) error {
 	referencedModelNames := make(map[string]struct{}, len(channelModels))
 	// 价格表使用小写模型名作为键，渠道模型名转换为相同键后再判断引用关系。
 	for _, channelModel := range channelModels {
+		// 价格按对外名称计: 映射后的标准模型名才能对上价格库。
 		referencedModelNames[strings.ToLower(channelModel.Name)] = struct{}{}
 	}
 

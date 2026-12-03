@@ -133,7 +133,7 @@ func createChannel(c *gin.Context) {
 		resp.Error(c, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if err := addChannelModelPrices(channel.Models, c.Request.Context()); err != nil {
+	if err := addChannelModelPrices(channel, c.Request.Context()); err != nil {
 		resp.Error(c, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -155,7 +155,7 @@ func updateChannel(c *gin.Context) {
 		resp.Error(c, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if err := addChannelModelPrices(channel.Models, c.Request.Context()); err != nil {
+	if err := addChannelModelPrices(channel, c.Request.Context()); err != nil {
 		resp.Error(c, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -200,17 +200,22 @@ func deleteChannel(c *gin.Context) {
 }
 
 // addChannelModelPrices 为渠道模型匹配校准价格，并批量写入尚不存在的价格记录。
-func addChannelModelPrices(modelNames []string, ctx context.Context) error {
-	seen := make(map[string]struct{}, len(modelNames))
-	llmInfos := make([]model.LLMInfo, 0, len(modelNames))
-	for _, modelName := range modelNames {
-		modelName = strings.ToLower(modelName)
+func addChannelModelPrices(detail *model.ChannelDetail, ctx context.Context) error {
+	seen := make(map[string]struct{}, len(detail.Models))
+	llmInfos := make([]model.LLMInfo, 0, len(detail.Models))
+	for _, name := range detail.Models {
+		modelName := strings.ToLower(name)
 		if _, ok := seen[modelName]; ok {
 			continue
 		}
 		seen[modelName] = struct{}{}
 		llmInfo := model.LLMInfo{Name: modelName}
-		if modelPrice := price.GetLLMPrice(modelName); modelPrice != nil {
+		// 价格按对外名称登记; 自定义的对外名称 (如 claude-sota) 在价格库里查不到, 沿用它指向的上游模型的价格。
+		modelPrice := price.GetLLMPrice(modelName)
+		if upstream, ok := detail.ModelUpstreams[name]; ok && modelPrice == nil {
+			modelPrice = price.GetLLMPrice(strings.ToLower(upstream))
+		}
+		if modelPrice != nil {
 			llmInfo.LLMPrice = *modelPrice
 		}
 		llmInfos = append(llmInfos, llmInfo)

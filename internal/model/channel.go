@@ -71,8 +71,17 @@ type ChannelKey struct {
 type ChannelModel struct {
 	ID           int    `json:"id" gorm:"primaryKey"`                                      // 渠道模型主键。
 	ChannelID    int    `json:"channel_id" gorm:"not null;index:idx_channel_model,unique"` // 所属渠道 ID。
-	Name         string `json:"name" gorm:"not null;index:idx_channel_model,unique"`       // 上游模型名称。
+	Name         string `json:"name" gorm:"not null;index:idx_channel_model,unique"`       // 对外模型名称, 客户端按它请求; 选路, 模型列表, 价格与 Key 白名单一律按它。
+	Upstream     string `json:"upstream" gorm:"not null;default:''"`                       // 实际请求的上游模型名, 为空表示与 Name 相同; 多个对外名称可指向同一上游模型。
 	StatsMetrics        // 该模型自身的累计统计。
+}
+
+// UpstreamName 返回发往上游时使用的模型名。
+func (m ChannelModel) UpstreamName() string {
+	if m.Upstream != "" {
+		return m.Upstream
+	}
+	return m.Name
 }
 
 // 渠道内的一条上游授权: 指定模型使用指定凭据时支持的协议集合, 也是转发的最小单位。
@@ -94,7 +103,8 @@ type ChannelDetail struct {
 	ID            int                  `json:"id"`     // 渠道主键; 创建时提交 0, 由数据库分配。
 	ChannelConfig                      // 渠道自身的可编辑配置。
 	Keys          []ChannelKeyConfig   `json:"keys"`   // 渠道下的上游凭据。
-	Models        []string             `json:"models"` // 渠道提供的上游模型名称。
+	Models         []string             `json:"models"`          // 渠道提供的对外模型名称。
+	ModelUpstreams map[string]string    `json:"model_upstreams"` // 对外名称 -> 上游模型名, 只含两者不同的模型; 读取侧恒为对象。
 	Grants        []ChannelGrantConfig `json:"grants"` // 渠道下的授权。
 }
 
@@ -123,7 +133,8 @@ type ChannelStats struct {
 // 单个渠道模型的累计统计。
 type ChannelModelStats struct {
 	ModelID      int    `json:"model_id"`   // 渠道模型主键。
-	ModelName    string `json:"model_name"` // 上游模型名称。
+	ModelName    string `json:"model_name"`    // 对外模型名称。
+	UpstreamName string `json:"upstream_name"` // 实际请求的上游模型名。
 	StatsMetrics        // 该模型自身的累计统计。
 }
 

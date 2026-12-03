@@ -1,6 +1,6 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
 import { PROTOCOL_LABELS, testChannelProtocol, type ProtocolTestResult } from '@/api/channel';
-import { grantKey, toChannelConfig, type ChannelFormState } from './state';
+import { grantKey, toChannelConfig, upstreamOf, type ChannelFormState } from './state';
 
 // ALL_PROTOCOLS 是检测覆盖的全部协议位。
 export const ALL_PROTOCOLS = PROTOCOL_LABELS.map(({ bit }) => bit);
@@ -36,13 +36,14 @@ export function useProtocolDetection(setState: Dispatch<SetStateAction<ChannelFo
     // detect 按调用时的表单快照取配置与凭据明文：检测的地址必须与保存后转发的地址一致。
     const detect = useCallback(async (snapshot: ChannelFormState, { models, keyNames, protocols }: DetectTarget) => {
         const config = toChannelConfig(snapshot);
-        const jobs: { model: string; keyName: string; key: string; bit: number }[] = [];
+        // model 是对外名称, 结果按它写回授权; upstream 是实际发给上游测试的模型名。
+        const jobs: { model: string; upstream: string; keyName: string; key: string; bit: number }[] = [];
         for (const keyName of keyNames) {
             // 未填明文的凭据无从测试，也不会被保存。
             const key = snapshot.keys.find((k) => k.name === keyName)?.key.trim();
             if (!key) continue;
             for (const model of models) {
-                for (const bit of protocols) jobs.push({ model, keyName, key, bit });
+                for (const bit of protocols) jobs.push({ model, upstream: upstreamOf(snapshot, model), keyName, key, bit });
             }
         }
         if (jobs.length === 0) return;
@@ -59,7 +60,7 @@ export function useProtocolDetection(setState: Dispatch<SetStateAction<ChannelFo
                 const job = jobs[cursor++];
                 let result: ProtocolTestResult;
                 try {
-                    result = await testChannelProtocol({ channel: config, key: job.key, model: job.model, protocol: job.bit });
+                    result = await testChannelProtocol({ channel: config, key: job.key, model: job.upstream, protocol: job.bit });
                 } catch (error) {
                     result = { ok: false, latency_ms: 0, status_code: 0, error: String(error) };
                 }

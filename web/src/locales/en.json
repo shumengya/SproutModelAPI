@@ -502,7 +502,12 @@
             "detectAll": "Test all protocols",
             "detectTest": "Test",
             "detectSummary": "{passed}/{total} passed",
-            "detectNeedModels": "Add keys and models first"
+            "detectNeedModels": "Add keys and models first",
+            "modelRename": "Rename / map upstream model",
+            "modelAddAlias": "Add alias (same upstream model)",
+            "modelExposedPlaceholder": "Exposed name, e.g. claude-sota",
+            "modelUpstreamPlaceholder": "Upstream model name",
+            "modelNameTaken": "Model name {name} already exists"
         }
     }
 }

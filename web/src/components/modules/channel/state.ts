@@ -14,12 +14,18 @@ export type ChannelFormState = {
     gemini_path: string;
     keys: { name: string; key: string; enabled: boolean }[];
     models: string[];
+    upstreams: Record<string, string>; // 对外名称 -> 上游模型名, 只含两者不同的模型。
     grants: Map<string, number>; // 键为 grantKey(模型名, 凭据名), 值为 Protocol 位掩码。
     custom_header: ChannelDetail['custom_header'];
     channel_proxy: string;
     param_override: string;
     match_regex: string;
 };
+
+// upstreamOf 返回对外名称实际请求的上游模型名。
+export function upstreamOf(state: Pick<ChannelFormState, 'upstreams'>, modelName: string) {
+    return state.upstreams[modelName] || modelName;
+}
 
 // grantKey 生成授权在状态里的键; 分隔符取 \0, 模型名与凭据名都不会含它。
 export function grantKey(modelName: string, keyName: string) {
@@ -38,6 +44,7 @@ export const emptyFormState: ChannelFormState = {
     gemini_path: '/v1beta',
     keys: [],
     models: [],
+    upstreams: {},
     grants: new Map(),
     custom_header: [],
     channel_proxy: '',
@@ -59,6 +66,7 @@ export function fromChannel(channel: ChannelDetail): ChannelFormState {
         gemini_path: channel.gemini_path,
         keys: channel.keys.map(({ name, key, enabled }) => ({ name, key, enabled })),
         models: [...channel.models],
+        upstreams: { ...channel.model_upstreams },
         grants: new Map(channel.grants.map((g) => [grantKey(g.model_name, g.key_name), g.protocols])),
         custom_header: channel.custom_header,
         channel_proxy: channel.channel_proxy,
@@ -96,6 +104,12 @@ export function toChannelDetail(state: ChannelFormState, id: number): ChannelDet
         id,
         keys: state.keys.map(({ name, key, enabled }) => ({ name: name.trim(), key: key.trim(), enabled })),
         models: [...state.models],
+        // 只提交仍在模型集合里且与对外名称不同的映射, 同名映射等于没有映射。
+        model_upstreams: Object.fromEntries(
+            Object.entries(state.upstreams)
+                .map(([name, upstream]) => [name, upstream.trim()] as const)
+                .filter(([name, upstream]) => upstream !== '' && upstream !== name && state.models.includes(name))
+        ),
         grants: [...state.grants]
             .filter(([, protocols]) => protocols !== 0)
             .map(([mapKey, protocols]) => {
