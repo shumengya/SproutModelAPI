@@ -1,8 +1,12 @@
 package server
 
 import (
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/bestruirui/octopus/internal/conf"
 	_ "github.com/bestruirui/octopus/internal/server/handlers"
@@ -14,7 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-var httpSrv http.Server
+var httpSrvs []*http.Server // 每个监听地址一个服务实例, 共用同一个路由。
 
 func Start() error {
 	if conf.IsDebug() {
@@ -39,16 +43,39 @@ func Start() error {
 		return err
 	}
 
-	httpSrv.Addr = fmt.Sprintf("%s:%d", conf.AppConfig.Server.Host, conf.AppConfig.Server.Port)
-	httpSrv.Handler = r
-	go func() {
-		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Errorf("http server listen and serve error: %v", err)
+	// server.host 可用逗号分隔多个地址, 如 "127.0.0.1,10.0.0.2": 只在本机与内网网卡上监听, 不暴露到公网网卡。
+	// 先同步建立全部监听再开始服务: 任一地址绑定失败 (端口被占, 内网网卡尚未就绪) 即整体启动失败,
+	// 交给进程管理器重启, 而不是带着残缺的监听空转。
+	listeners := make([]net.Listener, 0)
+	for _, host := range strings.Split(conf.AppConfig.Server.Host, ",") {
+		host = strings.TrimSpace(host)
+		addr := net.JoinHostPort(host, strconv.Itoa(conf.AppConfig.Server.Port))
+		listener, err := net.Listen("tcp", addr)
+		if err != nil {
+			for _, opened := range listeners {
+				_ = opened.Close()
+			}
+			return fmt.Errorf("listen on %s: %w", addr, err)
 		}
-	}()
+		listeners = append(listeners, listener)
+	}
+	for _, listener := range listeners {
+		srv := &http.Server{Handler: r}
+		httpSrvs = append(httpSrvs, srv)
+		log.Infof("listening on %s", listener.Addr())
+		go func() {
+			if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
+				log.Errorf("http server on %s stopped: %v", listener.Addr(), err)
+			}
+		}()
+	}
 	return nil
 }
 
 func Close() error {
-	return httpSrv.Close()
+	var errs []error
+	for _, srv := range httpSrvs {
+		errs = append(errs, srv.Close())
+	}
+	return errors.Join(errs...)
 }
