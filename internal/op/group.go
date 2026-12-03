@@ -79,6 +79,9 @@ func GroupRouteCandidates(group model.Group, modelName string) []model.GroupRout
 
 	candidates := make([]model.GroupRouteCandidate, 0)
 	for _, item := range group.Items {
+		if !itemAllows(item, modelName) {
+			continue
+		}
 		channel, ok := channelCache.Get(item.ChannelID)
 		if !ok {
 			continue
@@ -98,14 +101,15 @@ func GroupRouteCandidates(group model.Group, modelName string) []model.GroupRout
 // 只在精确名称找不到时使用; 恰好一个名称命中才返回它, 命中多个时返回全部供报错, 绝不在多个模型之间替客户端猜。
 func GroupResolveModel(group model.Group, name string) (string, []string) {
 	target := modelname.Canonical(name)
-	inGroup := make(map[int]bool, len(group.Items))
+	items := make(map[int]model.GroupItem, len(group.Items))
 	for _, item := range group.Items {
-		inGroup[item.ChannelID] = true
+		items[item.ChannelID] = item
 	}
 	seen := make(map[string]bool)
 	matches := make([]string, 0, 1)
 	for _, channelModel := range channelModelCache.GetAll() {
-		if !inGroup[channelModel.ChannelID] || seen[channelModel.Name] || modelname.Canonical(channelModel.Name) != target {
+		item, ok := items[channelModel.ChannelID]
+		if !ok || !itemAllows(item, channelModel.Name) || seen[channelModel.Name] || modelname.Canonical(channelModel.Name) != target {
 			continue
 		}
 		seen[channelModel.Name] = true
@@ -137,7 +141,7 @@ func GroupCreate(req *model.GroupCreateRequest, ctx context.Context) (*model.Gro
 			continue
 		}
 		seen[item.ChannelID] = true
-		group.Items = append(group.Items, model.GroupItem{ChannelID: item.ChannelID, Priority: len(group.Items) + 1})
+		group.Items = append(group.Items, model.GroupItem{ChannelID: item.ChannelID, Priority: len(group.Items) + 1, Models: normalizeItemModels(item.Models)})
 	}
 	if err := db.GetDB().WithContext(ctx).Create(&group).Error; err != nil {
 		return nil, err
@@ -234,15 +238,17 @@ func syncGroupItems(tx *gorm.DB, groupID int, requested []model.GroupItemInput) 
 		priority++
 		current, ok := existingByChannel[requestedItem.ChannelID]
 		if !ok {
-			newItem := model.GroupItem{GroupID: groupID, ChannelID: requestedItem.ChannelID, Priority: priority}
+			newItem := model.GroupItem{GroupID: groupID, ChannelID: requestedItem.ChannelID, Priority: priority, Models: normalizeItemModels(requestedItem.Models)}
 			if err := tx.Create(&newItem).Error; err != nil {
 				return fmt.Errorf("failed to create group item: %w", err)
 			}
 			continue
 		}
-		if current.Priority != priority {
+		models := normalizeItemModels(requestedItem.Models)
+		if current.Priority != priority || !slices.Equal(current.Models, models) {
+			// 整行按列更新而非 Update 单列: serializer 字段要经 Select + Updates 才会走 JSON 序列化。
 			if err := tx.Model(&model.GroupItem{}).Where("id = ?", current.ID).
-				Update("priority", priority).Error; err != nil {
+				Select("priority", "models").Updates(&model.GroupItem{Priority: priority, Models: models}).Error; err != nil {
 				return fmt.Errorf("failed to update group item: %w", err)
 			}
 		}
@@ -260,6 +266,23 @@ func syncGroupItems(tx *gorm.DB, groupID int, requested []model.GroupItemInput) 
 		return fmt.Errorf("failed to delete group items: %w", err)
 	}
 	return nil
+}
+
+// normalizeItemModels 去掉空白与重复的模型名并定序; 结果为空即"整个渠道", 统一存成空数组以免读出 null。
+func normalizeItemModels(models []string) []string {
+	out := make([]string, 0, len(models))
+	for _, name := range models {
+		if name = strings.TrimSpace(name); name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// itemAllows 判断分组项是否放行该对外模型: 未限定模型的分组项放行渠道的全部模型。
+func itemAllows(item model.GroupItem, modelName string) bool {
+	return len(item.Models) == 0 || slices.Contains(item.Models, modelName)
 }
 
 // GroupDel 删除分组及其分组项; default 分组与仍被 API Key 绑定的分组不允许删除。
@@ -301,7 +324,7 @@ func appendToDefaultGroup(tx *gorm.DB, channelID int) error {
 		Select("COALESCE(MAX(priority), 0)").Scan(&maxPriority).Error; err != nil {
 		return fmt.Errorf("failed to load default group items: %w", err)
 	}
-	if err := tx.Create(&model.GroupItem{GroupID: group.ID, ChannelID: channelID, Priority: maxPriority + 1}).Error; err != nil {
+	if err := tx.Create(&model.GroupItem{GroupID: group.ID, ChannelID: channelID, Priority: maxPriority + 1, Models: []string{}}).Error; err != nil {
 		return fmt.Errorf("failed to add channel to default group: %w", err)
 	}
 	return nil
@@ -341,21 +364,25 @@ func sortGroupItems(items []model.GroupItem) {
 func groupSnapshot(group model.Group) model.Group {
 	group.Items = append(make([]model.GroupItem, 0, len(group.Items)), group.Items...)
 
-	inGroup := make(map[int]bool, len(group.Items))
+	items := make(map[int]model.GroupItem, len(group.Items))
 	for _, item := range group.Items {
-		inGroup[item.ChannelID] = true
+		items[item.ChannelID] = item
 	}
 	protocolsByChannel := make(map[int]model.Protocol, len(group.Items))
 	modelCountByChannel := make(map[int]int, len(group.Items))
 	for _, channelModel := range channelModelCache.GetAll() {
-		if inGroup[channelModel.ChannelID] {
+		if item, ok := items[channelModel.ChannelID]; ok && itemAllows(item, channelModel.Name) {
 			modelCountByChannel[channelModel.ChannelID]++
 		}
 	}
 	modelSet := make(map[string]struct{})
 	for _, grant := range channelGrantCache.GetAll() {
 		channelModel, ok := channelModelCache.Get(grant.ChannelModelID)
-		if !ok || !inGroup[channelModel.ChannelID] {
+		if !ok {
+			continue
+		}
+		item, inGroup := items[channelModel.ChannelID]
+		if !inGroup || !itemAllows(item, channelModel.Name) {
 			continue
 		}
 		protocolsByChannel[channelModel.ChannelID] |= grant.Protocols
@@ -367,6 +394,10 @@ func groupSnapshot(group model.Group) model.Group {
 	}
 
 	for i := range group.Items {
+		// 加这一列之前的分组项读出 null, 读取侧承诺恒为数组。
+		if group.Items[i].Models == nil {
+			group.Items[i].Models = []string{}
+		}
 		channel, ok := channelCache.Get(group.Items[i].ChannelID)
 		if !ok {
 			continue

@@ -69,6 +69,7 @@ export const GroupCard = memo(function GroupCard({ group, now }: { group: Group;
             enabled: item.enabled,
             protocols: item.protocols,
             model_count: item.model_count,
+            models: item.models,
         })),
         [group.items]
     );
@@ -86,7 +87,7 @@ export const GroupCard = memo(function GroupCard({ group, now }: { group: Group;
     // 成员为整体替换, 拖拽与移除都直接提交当前排列, 优先级由提交顺序决定。
     const submitMembers = useCallback((next: SelectedMember[]) => {
         updateGroup.mutate(
-            { id: group.id, items: next.map((m) => ({ channel_id: m.channel_id })) },
+            { id: group.id, items: next.map((m) => ({ channel_id: m.channel_id, models: m.models })) },
             { onSuccess, onError },
         );
     }, [group.id, updateGroup, onSuccess, onError]);
@@ -108,11 +109,12 @@ export const GroupCard = memo(function GroupCard({ group, now }: { group: Group;
             values.relay_config.member_cooldown_seconds !== group.relay_config.member_cooldown_seconds ||
             values.relay_config.member_affinity_seconds !== group.relay_config.member_affinity_seconds
         ) payload.relay_config = values.relay_config;
-        // 渠道集合与顺序有任一处不同就整体提交; 后端按渠道匹配, 已有分组项保留其主键。
-        const nextChannelIDs = values.members.map((m) => m.channel_id);
-        const currentChannelIDs = (group.items || []).map((item) => item.channel_id);
-        if (nextChannelIDs.length !== currentChannelIDs.length || nextChannelIDs.some((id, i) => id !== currentChannelIDs[i])) {
-            payload.items = nextChannelIDs.map((channel_id) => ({ channel_id }));
+        // 渠道集合、顺序或限定的模型有任一处不同就整体提交; 后端按渠道匹配, 已有分组项保留其主键。
+        const signature = (items: { channel_id: number; models: string[] }[]) =>
+            JSON.stringify(items.map((item) => [item.channel_id, [...item.models].sort()]));
+        const next = values.members.map((m) => ({ channel_id: m.channel_id, models: m.models }));
+        if (signature(next) !== signature(group.items || [])) {
+            payload.items = next;
         }
 
         if (Object.keys(payload).length === 1) {

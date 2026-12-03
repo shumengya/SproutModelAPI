@@ -325,7 +325,8 @@
             "affinity": "亲和 {seconds}s",
             "channelDisabled": "已禁用",
             "modelCount": "{count} 个模型",
-            "summary": "{channels} 个渠道 · {models} 个可用模型"
+            "summary": "{channels} 个渠道 · {models} 个可用模型",
+            "partialModels": "已选 {count} 个模型"
         },
         "detail": {
             "actions": {
@@ -356,7 +357,12 @@
             "nameHint": "API Key 绑定到分组；客户端用真实模型 ID 请求，在分组内的渠道里按顺序故障转移",
             "description": "说明",
             "addAll": "全部添加",
-            "noChannels": "暂无渠道"
+            "noChannels": "暂无渠道",
+            "searchPlaceholder": "搜渠道或模型",
+            "addMatched": "添加搜索结果",
+            "pickedOf": "已选 {picked}/{total} 个模型",
+            "addWholeChannel": "加入整个渠道（含之后新增的模型）",
+            "wholeChannelHint": "已加入整个渠道，之后新增的模型也会自动包含"
         }
     },
     "model": {

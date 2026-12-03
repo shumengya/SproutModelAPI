@@ -39,7 +39,7 @@ func migrateCreateDefaultGroup(db *gorm.DB) error {
 		Items:       make([]model.GroupItem, 0, len(channelIDs)),
 	}
 	for i, channelID := range channelIDs {
-		group.Items = append(group.Items, model.GroupItem{ChannelID: channelID, Priority: i + 1})
+		group.Items = append(group.Items, model.GroupItem{ChannelID: channelID, Priority: i + 1, Models: []string{}})
 	}
 	if err := db.Create(&group).Error; err != nil {
 		return fmt.Errorf("failed to create default group: %w", err)

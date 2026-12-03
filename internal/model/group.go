@@ -71,6 +71,7 @@ type GroupItem struct {
 	ChannelID int      `json:"channel_id" gorm:"not null;index:idx_group_channel,unique"`               // 引用的渠道 ID。
 	Channel   *Channel `json:"-" gorm:"foreignKey:ChannelID;references:ID;constraint:OnDelete:CASCADE"` // 仅用于声明级联外键, 渠道删除时分组项随之删除; 读取时不填充。
 	Priority  int      `json:"priority" gorm:"not null"`                                                // 数值越小越优先, 决定故障转移顺序。
+	Models    []string `json:"models" gorm:"serializer:json"`                                           // 只把渠道里这些对外模型放进分组; 为空表示渠道的全部模型, 含之后新加的。
 
 	ChannelName string   `json:"channel_name" gorm:"-"` // 渠道名称。
 	Enabled     bool     `json:"enabled" gorm:"-"`      // 渠道是否启用; 禁用的渠道仍列出以便移除, 但不参与转发。
@@ -107,5 +108,6 @@ type GroupUpdateRequest struct {
 
 // 提交分组成员时按渠道主键引用; 整体替换按渠道匹配, 已有分组项保留其主键。
 type GroupItemInput struct {
-	ChannelID int `json:"channel_id" binding:"required"` // 待加入的渠道 ID。
+	ChannelID int      `json:"channel_id" binding:"required"` // 待加入的渠道 ID。
+	Models    []string `json:"models"`                        // 只加入这些对外模型; 为空表示整个渠道。
 }

@@ -24,7 +24,8 @@ export interface SelectedMember {
     channel_name: string;
     enabled: boolean;
     protocols: number;
-    model_count: number;
+    model_count: number; // 渠道放进分组的模型数; 限定了模型时即限定的个数。
+    models: string[]; // 限定的对外模型, 空数组表示整个渠道。
 }
 
 function reorderList<T>(list: T[], startIndex: number, endIndex: number): T[] {
@@ -129,7 +130,13 @@ function MemberItem({
                         </TooltipContent>
                     </Tooltip>
                     <span className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground leading-tight">
-                        <span className="shrink-0">{isDisabled ? t('card.channelDisabled') : t('card.modelCount', { count: member.model_count })}</span>
+                        <span className="shrink-0" title={member.models.length > 0 ? member.models.join(', ') : undefined}>
+                            {isDisabled
+                                ? t('card.channelDisabled')
+                                : member.models.length > 0
+                                    ? t('card.partialModels', { count: member.models.length })
+                                    : t('card.modelCount', { count: member.model_count })}
+                        </span>
                         <ProtocolBadges protocols={member.protocols} />
                     </span>
                 </div>

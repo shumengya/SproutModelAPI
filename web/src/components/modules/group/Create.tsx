@@ -26,7 +26,7 @@ export function CreateDialogContent() {
                                 name,
                                 description,
                                 relay_config,
-                                items: members.map((member) => ({ channel_id: member.channel_id })),
+                                items: members.map((member) => ({ channel_id: member.channel_id, models: member.models })),
                             },
                             {
                                 onSuccess: () => setIsOpen(false),

@@ -325,7 +325,8 @@
             "affinity": "Affinity {seconds}s",
             "channelDisabled": "Disabled",
             "modelCount": "{count} models",
-            "summary": "{channels} channels · {models} models available"
+            "summary": "{channels} channels · {models} models available",
+            "partialModels": "{count} models picked"
         },
         "detail": {
             "actions": {
@@ -356,7 +357,12 @@
             "nameHint": "API keys are bound to a group; clients request real model IDs, which fail over across the group's channels in order",
             "description": "Description",
             "addAll": "Add All",
-            "noChannels": "No channels"
+            "noChannels": "No channels",
+            "searchPlaceholder": "Channel or model",
+            "addMatched": "Add results",
+            "pickedOf": "{picked}/{total} models picked",
+            "addWholeChannel": "Add the whole channel (including models added later)",
+            "wholeChannelHint": "The whole channel is in this group; models added later are included"
         }
     },
     "model": {

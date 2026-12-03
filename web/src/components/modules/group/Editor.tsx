@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
-import { Check, HelpCircle, Plus, Search, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, HelpCircle, Plus, Search, Trash2 } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useTranslations } from 'use-intl';
 import { useChannelStats } from '@/api/channel';
 import { Button } from '@/components/ui/button';
@@ -54,26 +55,41 @@ function FieldHelp({ text }: { text: string }) {
     );
 }
 
-// ChannelPickerSection 列出全部渠道供加入分组；已加入的渠道置灰不可再点。
+// PickerChannel 是可加入分组的一个渠道及其全部对外模型名。
+export type PickerChannel = SelectedMember & { model_names: string[] };
+
+// matchChannel 返回渠道在搜索词下的匹配情况: 渠道名命中时整个渠道都算匹配, 否则只留模型名命中的模型。
+function matchChannel(channel: PickerChannel, term: string) {
+    if (!term) return { visible: true, byName: true, models: channel.model_names };
+    if (channel.channel_name.toLowerCase().includes(term)) return { visible: true, byName: true, models: channel.model_names };
+    const models = channel.model_names.filter((name) => name.toLowerCase().includes(term));
+    return { visible: models.length > 0, byName: false, models };
+}
+
+// ChannelPickerSection 列出全部渠道及其模型: 可以整渠道加入 (含之后新加的模型), 也可以展开只勾选其中几个模型。
+// 搜索同时匹配渠道名与模型名, 搜模型名时各渠道自动展开、只列命中的模型, 便于跨渠道挑出同一系列建分组。
 function ChannelPickerSection({
     channels,
     selectedMembers,
-    onAdd,
-    onAddAll,
+    onAddChannel,
+    onToggleModel,
+    onAddMatched,
 }: {
-    channels: SelectedMember[];
+    channels: PickerChannel[];
     selectedMembers: SelectedMember[];
-    onAdd: (channel: SelectedMember) => void;
-    onAddAll: () => void;
+    onAddChannel: (channel: PickerChannel) => void;
+    onToggleModel: (channel: PickerChannel, model: string) => void;
+    onAddMatched: (matches: { channel: PickerChannel; models: string[] | null }[]) => void;
 }) {
     const t = useTranslations('group');
     const [searchKeyword, setSearchKeyword] = useState('');
-    const selectedIds = useMemo(() => new Set(selectedMembers.map((m) => m.id)), [selectedMembers]);
-    const normalizedSearch = searchKeyword.trim().toLowerCase();
-    const visible = normalizedSearch
-        ? channels.filter((channel) => channel.channel_name.toLowerCase().includes(normalizedSearch))
-        : channels;
-    const allSelected = channels.every((channel) => selectedIds.has(channel.id));
+    const [expanded, setExpanded] = useState<Set<number>>(new Set());
+    const memberById = useMemo(() => new Map(selectedMembers.map((m) => [m.channel_id, m])), [selectedMembers]);
+    const term = searchKeyword.trim().toLowerCase();
+    const matches = channels.map((channel) => ({ channel, ...matchChannel(channel, term) })).filter((m) => m.visible);
+
+    // 全部添加: 没有搜索词时加入全部整渠道; 有搜索词时渠道名命中的整渠道加入, 只有模型名命中的只加入命中的模型。
+    const handleAddMatched = () => onAddMatched(matches.map((m) => ({ channel: m.channel, models: m.byName ? null : m.models })));
 
     return (
         <div className="rounded-xl border border-border/50 bg-muted/30 flex flex-col min-h-0">
@@ -82,11 +98,12 @@ function ChannelPickerSection({
                     {t('form.addItem')}
                 </span>
 
-                <div className="relative justify-self-center w-30">
+                <div className="relative justify-self-center w-36">
                     <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         value={searchKeyword}
                         onChange={(event) => setSearchKeyword(event.target.value)}
+                        placeholder={t('form.searchPlaceholder')}
                         className="h-6 rounded-lg border-border/60 bg-background/70 pl-7 pr-2 text-xs shadow-none focus-visible:border-border/60 focus-visible:ring-0"
                         aria-label="search"
                     />
@@ -94,52 +111,88 @@ function ChannelPickerSection({
 
                 <button
                     type="button"
-                    onClick={onAddAll}
-                    disabled={allSelected}
+                    onClick={handleAddMatched}
+                    disabled={matches.length === 0}
                     className={cn(
                         'justify-self-end shrink-0 flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium transition-colors',
-                        allSelected
+                        matches.length === 0
                             ? 'text-muted-foreground/50 cursor-not-allowed'
                             : 'hover:bg-muted text-muted-foreground hover:text-foreground'
                     )}
                 >
                     <Plus className="size-3.5" />
-                    <span>{t('form.addAll')}</span>
+                    <span>{term ? t('form.addMatched') : t('form.addAll')}</span>
                 </button>
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto p-2">
-                {visible.length === 0 ? (
+                {matches.length === 0 ? (
                     <p className="py-6 text-center text-xs text-muted-foreground">{t('form.noChannels')}</p>
                 ) : (
                     <div className="flex flex-col gap-1.5">
-                        {visible.map((channel) => {
-                            const isSelected = selectedIds.has(channel.id);
+                        {matches.map(({ channel, models }) => {
+                            const member = memberById.get(channel.channel_id);
+                            const whole = member !== undefined && member.models.length === 0;
+                            // 搜模型名时自动展开, 否则按用户点击展开。
+                            const open = (term !== '' && models.length < channel.model_names.length) || expanded.has(channel.channel_id);
                             return (
-                                <button
+                                <div
                                     key={channel.id}
-                                    type="button"
-                                    onClick={() => !isSelected && onAdd(channel)}
-                                    disabled={isSelected}
-                                    className={cn(
-                                        'flex w-full items-center justify-between gap-2 rounded-lg border border-border/50 bg-background px-2.5 py-2 text-left transition-colors',
-                                        isSelected ? 'opacity-60 cursor-not-allowed' : 'hover:bg-muted',
-                                        !channel.enabled && 'grayscale'
-                                    )}
+                                    className={cn('rounded-lg border border-border/50 bg-background', !channel.enabled && 'grayscale')}
                                 >
-                                    <span className="flex min-w-0 flex-col gap-0.5">
-                                        <span className="truncate text-sm font-medium">{channel.channel_name}</span>
-                                        <span className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
-                                            <span className="shrink-0">
-                                                {channel.enabled ? t('card.modelCount', { count: channel.model_count }) : t('card.channelDisabled')}
+                                    <div className="flex items-center gap-1.5 px-2 py-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setExpanded((prev) => {
+                                                const next = new Set(prev);
+                                                if (!next.delete(channel.channel_id)) next.add(channel.channel_id);
+                                                return next;
+                                            })}
+                                            className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                                        >
+                                            <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
+                                            <span className="flex min-w-0 flex-col gap-0.5">
+                                                <span className="truncate text-sm font-medium">{channel.channel_name}</span>
+                                                <span className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
+                                                    <span className="shrink-0">
+                                                        {!channel.enabled
+                                                            ? t('card.channelDisabled')
+                                                            : member && !whole
+                                                                ? t('form.pickedOf', { picked: member.models.length, total: channel.model_names.length })
+                                                                : t('card.modelCount', { count: channel.model_names.length })}
+                                                    </span>
+                                                    <ProtocolBadges protocols={channel.protocols} />
+                                                </span>
                                             </span>
-                                            <ProtocolBadges protocols={channel.protocols} />
-                                        </span>
-                                    </span>
-                                    <span className="shrink-0 text-muted-foreground">
-                                        {isSelected ? <Check className="size-4 text-primary" /> : <Plus className="size-4" />}
-                                    </span>
-                                </button>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => !whole && onAddChannel(channel)}
+                                            disabled={whole}
+                                            title={t('form.addWholeChannel')}
+                                            className={cn('shrink-0 rounded-md p-1 text-muted-foreground', whole ? 'cursor-default' : 'hover:bg-muted hover:text-foreground')}
+                                        >
+                                            {whole ? <Check className="size-4 text-primary" /> : <Plus className="size-4" />}
+                                        </button>
+                                    </div>
+                                    {open && (
+                                        <div className="border-t border-border/50 py-1">
+                                            {models.map((name) => {
+                                                const checked = whole || (member?.models.includes(name) ?? false);
+                                                return (
+                                                    <label
+                                                        key={name}
+                                                        className={cn('flex items-center gap-2 px-3 py-1 pl-8 text-xs', whole ? 'opacity-60' : 'cursor-pointer hover:bg-muted/50')}
+                                                    >
+                                                        <Checkbox checked={checked} disabled={whole} onCheckedChange={() => onToggleModel(channel, name)} />
+                                                        <span className="truncate">{name}</span>
+                                                    </label>
+                                                );
+                                            })}
+                                            {whole && <p className="px-3 pb-1 pl-8 text-[10px] text-muted-foreground">{t('form.wholeChannelHint')}</p>}
+                                        </div>
+                                    )}
+                                </div>
                             );
                         })}
                     </div>
@@ -228,7 +281,7 @@ export function GroupEditor({
 }) {
     const t = useTranslations('group');
     const { data: channelStats = [] } = useChannelStats();
-    const channels = useMemo<SelectedMember[]>(() => channelStats
+    const channels = useMemo<PickerChannel[]>(() => channelStats
         .map((channel) => ({
             id: String(channel.channel_id),
             channel_id: channel.channel_id,
@@ -236,6 +289,8 @@ export function GroupEditor({
             enabled: channel.enabled,
             protocols: channel.protocols,
             model_count: channel.models.length,
+            models: [],
+            model_names: channel.models.map((m) => m.model_name).sort(),
         }))
         .sort((a, b) => a.channel_id - b.channel_id), [channelStats]);
 
@@ -250,17 +305,58 @@ export function GroupEditor({
     // 后端禁止 default 改名：未指定分组的 API Key 按这个名称找分组。
     const nameLocked = initial?.name === DEFAULT_GROUP_NAME;
 
-    const handleAddMember = useCallback((channel: SelectedMember) => {
-        setSelectedMembers((prev) => prev.some((m) => m.id === channel.id) ? prev : [...prev, channel]);
+    // toMember 把渠道转成分组成员; models 为空表示整个渠道。成员里只留分组项需要的字段, 渠道的模型清单不进去。
+    const toMember = (channel: PickerChannel, models: string[]): SelectedMember => ({
+        id: channel.id,
+        channel_id: channel.channel_id,
+        channel_name: channel.channel_name,
+        enabled: channel.enabled,
+        protocols: channel.protocols,
+        model_count: models.length || channel.model_names.length,
+        models,
+    });
+
+    // 整渠道加入; 已经只选了部分模型的, 改成整渠道并保留它在顺序里的位置。
+    const handleAddChannel = useCallback((channel: PickerChannel) => {
+        setSelectedMembers((prev) => prev.some((m) => m.id === channel.id)
+            ? prev.map((m) => (m.id === channel.id ? toMember(channel, []) : m))
+            : [...prev, toMember(channel, [])]);
     }, []);
 
-    const handleAddAll = useCallback(() => {
+    // 勾选或取消单个模型: 渠道还没加入时以这一个模型加入, 取消到一个不剩时把渠道移出分组。
+    const handleToggleModel = useCallback((channel: PickerChannel, model: string) => {
         setSelectedMembers((prev) => {
-            const existing = new Set(prev.map((m) => m.id));
-            const toAdd = channels.filter((channel) => !existing.has(channel.id));
-            return toAdd.length ? [...prev, ...toAdd] : prev;
+            const current = prev.find((m) => m.id === channel.id);
+            if (!current) return [...prev, toMember(channel, [model])];
+            if (current.models.length === 0) return prev;
+            const models = current.models.includes(model)
+                ? current.models.filter((name) => name !== model)
+                : [...current.models, model].sort();
+            if (models.length === 0) return prev.filter((m) => m.id !== channel.id);
+            return prev.map((m) => (m.id === channel.id ? toMember(channel, models) : m));
         });
-    }, [channels]);
+    }, []);
+
+    // 批量加入: models 为 null 表示整渠道, 否则把这些模型并进该渠道已选的模型里; 已是整渠道的不动。
+    const handleAddMatched = useCallback((matches: { channel: PickerChannel; models: string[] | null }[]) => {
+        setSelectedMembers((prev) => {
+            let next = [...prev];
+            for (const { channel, models } of matches) {
+                const current = next.find((m) => m.id === channel.id);
+                if (models === null) {
+                    next = current
+                        ? next.map((m) => (m.id === channel.id ? toMember(channel, []) : m))
+                        : [...next, toMember(channel, [])];
+                } else if (!current) {
+                    next = [...next, toMember(channel, [...models].sort())];
+                } else if (current.models.length > 0) {
+                    const merged = [...new Set([...current.models, ...models])].sort();
+                    next = next.map((m) => (m.id === channel.id ? toMember(channel, merged) : m));
+                }
+            }
+            return next;
+        });
+    }, []);
 
     const handleRemoveMember = useCallback((id: string) => {
         setRemovingIds((prev) => new Set(prev).add(id));
@@ -329,8 +425,9 @@ export function GroupEditor({
                                 <ChannelPickerSection
                                     channels={channels}
                                     selectedMembers={selectedMembers}
-                                    onAdd={handleAddMember}
-                                    onAddAll={handleAddAll}
+                                    onAddChannel={handleAddChannel}
+                                    onToggleModel={handleToggleModel}
+                                    onAddMatched={handleAddMatched}
                                 />
                                 <SortSection
                                     members={selectedMembers}

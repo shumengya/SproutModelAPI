@@ -23,7 +23,8 @@ export interface GroupItem {
     channel_name: string;
     enabled: boolean; // 渠道是否启用；禁用的渠道仍列出以便移除，但不参与转发。
     protocols: number; // 渠道全部授权的 Protocol 位掩码并集。
-    model_count: number;
+    model_count: number; // 本分组从该渠道放进来的模型数。
+    models: string[]; // 只放进这些对外模型；空数组表示整个渠道，含之后新加的模型。
 }
 
 // RouteCooldown 是一个候选授权的冷却记录。
@@ -73,6 +74,7 @@ export interface GroupRoute {
 // GroupItemInput 是提交的分组渠道；提交顺序即优先级顺序。
 export interface GroupItemInput {
     channel_id: number;
+    models: string[]; // 空数组表示整个渠道。
 }
 
 // GroupCreateRequest 是创建分组的请求。
