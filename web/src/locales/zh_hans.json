@@ -418,7 +418,8 @@
             "cancelFailed": "取消当前请求失败",
             "waitingResponse": "正在等待上游响应",
             "responseStreaming": "上游已响应，流式传输正在进行",
-            "trace": "链路"
+            "trace": "链路",
+            "fuzzyMatched": "客户端请求的是 {name}，已按近似写法匹配"
         },
         "trace": {
             "clientRequest": "客户端请求",

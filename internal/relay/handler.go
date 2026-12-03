@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path"
@@ -80,14 +81,6 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			return
 		}
 
-		// API Key 限定了模型范围时只放行范围内的模型, 为空表示不限制。
-		if allowed, ok := c.Get("supported_models"); ok {
-			if names, _ := allowed.([]string); len(names) > 0 && !slices.Contains(names, metadata.Model) {
-				rejectRequest(c, inbound, errors.New("model not supported by this api key"))
-				return
-			}
-		}
-
 		// 在 API Key 所属分组的渠道里找提供该模型的授权; 分组里根本没有该模型时立即拒绝, 等待也不会出现。
 		// 分组主键随请求状态一并登记, 界面由此可直接定位本请求的候选与路由状态。
 		group, err := op.GroupOfAPIKey(c.GetInt("api_key_group_id"))
@@ -95,11 +88,30 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			rejectRequest(c, inbound, err)
 			return
 		}
+		// 精确名称找不到时按规整后的写法再找一次 (claude-sonnet-5.5 对 claude-sonnet-5-5, glm-5-3 对 glm-5.3),
+		// 只认唯一命中; 之后选路, 统计与日志一律用命中的对外名称, 原写法另记一份供日志展示。
+		requestedModel := ""
 		if len(op.GroupRouteCandidates(group, metadata.Model)) == 0 {
-			rejectRequest(c, inbound, errors.New("model not found in group "+group.Name))
-			return
+			resolved, ambiguous := op.GroupResolveModel(group, metadata.Model)
+			if resolved == "" {
+				message := "model not found in group " + group.Name
+				if len(ambiguous) > 0 {
+					message = fmt.Sprintf("model %q is ambiguous in group %s, use one of: %s", metadata.Model, group.Name, strings.Join(ambiguous, ", "))
+				}
+				rejectRequest(c, inbound, errors.New(message))
+				return
+			}
+			requestedModel, metadata.Model = metadata.Model, resolved
 		}
 		groupID := group.ID
+
+		// API Key 限定了模型范围时只放行范围内的模型, 为空表示不限制; 白名单里写的是对外名称, 故在名称解析之后检查。
+		if allowed, ok := c.Get("supported_models"); ok {
+			if names, _ := allowed.([]string); len(names) > 0 && !slices.Contains(names, metadata.Model) {
+				rejectRequest(c, inbound, errors.New("model not supported by this api key"))
+				return
+			}
+		}
 
 		// 登记进程内请求状态, 返回的记录是后续全部状态写入和前端可视化推送的入口。
 		// 入站转换器统一解析各协议的思考等级; 解析失败仍由原有转发流程处理请求。
@@ -107,7 +119,7 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 		if parsed, parseErr := inbound.TransformRequest(c.Request.Context(), raw); parseErr == nil {
 			reasoningEffort = parsed.ReasoningEffort
 		}
-		request := newRequestState(c.Request.Context(), metadata.Model, reasoningEffort, group.ID, requestProtocol, string(raw.Body), c.GetInt("api_key_id"))
+		request := newRequestState(c.Request.Context(), metadata.Model, requestedModel, reasoningEffort, group.ID, requestProtocol, string(raw.Body), c.GetInt("api_key_id"))
 		request.trace.setClientRequest(raw)
 		ctx := request.requestCtx
 		failedGrantID := 0 // 当前累计连续失败次数的授权 ID。

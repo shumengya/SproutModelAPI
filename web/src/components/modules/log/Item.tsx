@@ -228,6 +228,9 @@ function LogDetail({ log, now, errorRounds }: { log: RelayLogOverview; now: numb
                     <Icon aria-hidden="true" className={cn('hidden shrink-0 md:block', iconClassName)} width={28} height={28} />
                     <span className="shrink-0 text-xs text-muted-foreground/70"><span className="md:hidden">{PROTOCOL_LABELS[log.protocol]?.charAt(0) ?? '-'}</span><span className="hidden md:inline">{PROTOCOL_LABELS[log.protocol] ?? '-'}</span></span>
                     <span className="min-w-0 truncate font-semibold text-card-foreground">{log.model || t('unknownModel')}</span>
+                    {log.requested_model && (
+                                    <span className="shrink-0 text-[11px] text-amber-600 dark:text-amber-400" title={t('fuzzyMatched', { name: log.requested_model })}>≈ {log.requested_model}</span>
+                                )}
                     {log.reasoning_effort && (
                         <Badge variant="outline" className="max-w-32 bg-violet-500/10 px-1.5 py-0 text-xs text-violet-700 dark:text-violet-300">
                             <Brain aria-hidden="true" />
@@ -503,6 +506,9 @@ function LogCardBody({ log }: { log: RelayLogOverview }) {
                             <span className="flex min-w-0 items-center gap-1.5 text-sm">
                                 <span className="shrink-0 text-[11px] text-muted-foreground/70">{PROTOCOL_LABELS[log.protocol] ?? '-'}</span>
                                 <span className="truncate font-semibold text-card-foreground">{log.model || t('unknownModel')}</span>
+                                {log.requested_model && (
+                                    <span className="shrink-0 text-[11px] text-amber-600 dark:text-amber-400" title={t('fuzzyMatched', { name: log.requested_model })}>≈ {log.requested_model}</span>
+                                )}
                                 {log.reasoning_effort && (
                                     <Badge variant="secondary" className="max-w-24 shrink-0 bg-violet-500/10 px-1 py-0 text-[11px] text-violet-700 dark:text-violet-300">
                                         <Brain aria-hidden="true" />

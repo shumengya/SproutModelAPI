@@ -26,6 +26,7 @@ export interface RelayLogOverview {
     stream_duration: number;
     response_duration: number;
     model: string;
+    requested_model?: string; // 客户端原本写的模型名，仅在按近似写法匹配到 model 时给出。
     reasoning_effort: string;
     protocol: number;
     group_id: number;

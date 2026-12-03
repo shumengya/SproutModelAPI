@@ -33,7 +33,8 @@ type RequestState struct {
 	FirstTokenDuration time.Duration  `json:"first_token_duration"` // 流式正确响应轮次开始到首字节提交的耗时, 非流式响应为零。
 	StreamDuration     time.Duration  `json:"stream_duration"`      // 流式响应从首字节提交到响应结束的耗时, 非流式响应为零。
 	ResponseDuration   time.Duration  `json:"response_duration"`    // 非流式正确响应轮次开始到完整响应提交的耗时, 流式响应为零。
-	Model           string         `json:"model"`            // 客户端请求的模型名称。
+	Model           string         `json:"model"`            // 本请求路由使用的对外模型名称。
+	RequestedModel  string         `json:"requested_model,omitempty"` // 客户端原本写的模型名, 仅在按近似写法匹配到 Model 时给出。
 	ReasoningEffort string         `json:"reasoning_effort"` // 客户端请求的思考等级, 未指定时为空。
 	Protocol        model.Protocol `json:"protocol"`        // 客户端请求使用的协议, 由入站格式定出, 单个协议位而非掩码组合。
 	GroupID         int            `json:"group_id"`        // API Key 所属的分组 ID, 界面据此与模型名一起查本请求的候选与路由状态。
@@ -76,7 +77,7 @@ var (
 )
 
 // newRequestState 分配请求 ID 并登记初始运行状态; 返回的记录是本请求后续全部状态写入的入口。
-func newRequestState(ctx context.Context, modelName, reasoningEffort string, groupID int, protocol model.Protocol, body string, apiKeyID int) *RequestState {
+func newRequestState(ctx context.Context, modelName, requestedModel, reasoningEffort string, groupID int, protocol model.Protocol, body string, apiKeyID int) *RequestState {
 	requestCtx, requestCancel := context.WithCancel(ctx)
 	mu.Lock()
 	defer mu.Unlock()
@@ -86,6 +87,7 @@ func newRequestState(ctx context.Context, modelName, reasoningEffort string, gro
 		Status:          StatusRunning,
 		StartedAt:       time.Now(),
 		Model:           modelName,
+		RequestedModel:  requestedModel,
 		ReasoningEffort: reasoningEffort,
 		Protocol:        protocol,
 		GroupID:         groupID,

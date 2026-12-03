@@ -10,6 +10,7 @@ import (
 	"github.com/bestruirui/octopus/internal/db"
 	"github.com/bestruirui/octopus/internal/model"
 	"github.com/bestruirui/octopus/internal/utils/cache"
+	"github.com/bestruirui/octopus/internal/utils/modelname"
 	"gorm.io/gorm"
 )
 
@@ -91,6 +92,30 @@ func GroupRouteCandidates(group model.Group, modelName string) []model.GroupRout
 		}
 	}
 	return candidates
+}
+
+// GroupResolveModel 在分组的渠道里按规整后的名字找与 name 写法不同但实为同一模型的对外名称, 如 claude-sonnet-5.5 找到 claude-sonnet-5-5。
+// 只在精确名称找不到时使用; 恰好一个名称命中才返回它, 命中多个时返回全部供报错, 绝不在多个模型之间替客户端猜。
+func GroupResolveModel(group model.Group, name string) (string, []string) {
+	target := modelname.Canonical(name)
+	inGroup := make(map[int]bool, len(group.Items))
+	for _, item := range group.Items {
+		inGroup[item.ChannelID] = true
+	}
+	seen := make(map[string]bool)
+	matches := make([]string, 0, 1)
+	for _, channelModel := range channelModelCache.GetAll() {
+		if !inGroup[channelModel.ChannelID] || seen[channelModel.Name] || modelname.Canonical(channelModel.Name) != target {
+			continue
+		}
+		seen[channelModel.Name] = true
+		matches = append(matches, channelModel.Name)
+	}
+	slices.Sort(matches)
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	return "", matches
 }
 
 // GroupCreate 创建分组及其渠道并刷新缓存; 渠道的提交顺序即优先级顺序。

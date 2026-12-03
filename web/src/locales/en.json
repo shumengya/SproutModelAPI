@@ -418,7 +418,8 @@
             "cancelFailed": "Failed to cancel current request",
             "waitingResponse": "Waiting for upstream response",
             "responseStreaming": "Upstream responded; streaming is in progress",
-            "trace": "Trace"
+            "trace": "Trace",
+            "fuzzyMatched": "The client requested {name}; matched by spelling variant"
         },
         "trace": {
             "clientRequest": "Client request",

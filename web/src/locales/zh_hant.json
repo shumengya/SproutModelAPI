@@ -418,7 +418,8 @@
             "cancelFailed": "取消目前請求失敗",
             "waitingResponse": "正在等待上游回應",
             "responseStreaming": "上游已回應，串流傳輸正在進行",
-            "trace": "鏈路"
+            "trace": "鏈路",
+            "fuzzyMatched": "用戶端請求的是 {name}，已按近似寫法匹配"
         },
         "trace": {
             "clientRequest": "用戶端請求",
