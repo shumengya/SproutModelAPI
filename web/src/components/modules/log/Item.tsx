@@ -69,6 +69,29 @@ const PROTOCOL_LABELS: Record<number, string> = {
 // COMPACT_METRICS 是列表行展示的指标: 行要压扁才能一屏看到更多日志, 缓存与写缓存等细项留给详情弹窗。
 const COMPACT_METRICS = new Set(['time', 'apiKey', 'firstToken', 'duration', 'prompt', 'completion', 'cost']);
 
+// RouteModeBadge 标出本轮是同协议透传还是协议转换: 客户端协议与本轮上游协议相同即透传, 不同即由网关转换。
+// 尚未选出上游协议 (还在选路或等待) 时不显示。
+function RouteModeBadge({ log }: { log: RelayLogOverview }) {
+    const t = useTranslations('log.card');
+    if (!log.target_protocol) return null;
+    const passthrough = log.target_protocol === log.protocol;
+    const from = PROTOCOL_LABELS[log.protocol] ?? '-';
+    const to = PROTOCOL_LABELS[log.target_protocol] ?? '-';
+    return (
+        <span
+            title={passthrough ? t('passthroughHint', { protocol: from }) : t('bridgedHint', { from, to })}
+            className={cn(
+                'shrink-0 rounded px-1 text-[10px] font-medium leading-4',
+                passthrough
+                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+            )}
+        >
+            {passthrough ? t('passthrough') : t('bridged')}
+        </span>
+    );
+}
+
 // LogMetrics 渲染时间、API Key、耗时、费用和 Token 指标; card 变体用于卡片栅格, footer 变体用于弹窗底部。
 function LogMetrics({ log, now, brandColor, variant }: { log: RelayLogOverview; now: number; brandColor: string; variant: 'compact' | 'footer' }) {
     const cachedTokens = log.usage.prompt_tokens_details?.cached_tokens ?? 0;
@@ -242,6 +265,7 @@ function LogDetail({ log, now, errorRounds }: { log: RelayLogOverview; now: numb
                         : <ArrowRight className="size-3.5 text-muted-foreground/50" />}
                 </span>
                 <span className="flex items-center gap-2 w-full md:w-auto">
+                    <RouteModeBadge log={log} />
                     <span className="text-xs text-muted-foreground/70"><span className="md:hidden">{PROTOCOL_LABELS[log.target_protocol]?.charAt(0) ?? '-'}</span><span className="hidden md:inline">{PROTOCOL_LABELS[log.target_protocol] ?? '-'}</span></span>
                     <Badge
                         variant="secondary"
@@ -518,6 +542,7 @@ function LogCardBody({ log }: { log: RelayLogOverview }) {
                                 {requestRunning
                                     ? <Loader2 className={cn('size-3.5 shrink-0 animate-spin', log.status === 'committed' ? 'text-green-500' : log.round > 1 ? 'text-red-500' : 'text-muted-foreground/50')} />
                                     : <ArrowRight className="size-3.5 shrink-0 text-muted-foreground/50" />}
+                                <RouteModeBadge log={log} />
                                 <span className="shrink-0 text-[11px] text-muted-foreground/70">{PROTOCOL_LABELS[log.target_protocol] ?? '-'}</span>
                                 <Badge
                                     variant="secondary"

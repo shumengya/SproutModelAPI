@@ -429,7 +429,11 @@
             "waitingResponse": "Waiting for upstream response",
             "responseStreaming": "Upstream responded; streaming is in progress",
             "trace": "Trace",
-            "fuzzyMatched": "The client requested {name}; matched by spelling variant"
+            "fuzzyMatched": "The client requested {name}; matched by spelling variant",
+            "passthrough": "Passthrough",
+            "bridged": "Bridged",
+            "passthroughHint": "Client and upstream both use {protocol}; passed through as-is",
+            "bridgedHint": "Client uses {from}, upstream uses {to}; converted by the gateway"
         },
         "trace": {
             "clientRequest": "Client request",

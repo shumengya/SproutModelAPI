@@ -429,7 +429,11 @@
             "waitingResponse": "正在等待上游响应",
             "responseStreaming": "上游已响应，流式传输正在进行",
             "trace": "链路",
-            "fuzzyMatched": "客户端请求的是 {name}，已按近似写法匹配"
+            "fuzzyMatched": "客户端请求的是 {name}，已按近似写法匹配",
+            "passthrough": "透传",
+            "bridged": "协议转换",
+            "passthroughHint": "客户端与上游都是 {protocol}，请求与响应原样透传",
+            "bridgedHint": "客户端用 {from}，上游用 {to}，由网关做协议转换"
         },
         "trace": {
             "clientRequest": "客户端请求",

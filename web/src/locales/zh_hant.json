@@ -429,7 +429,11 @@
             "waitingResponse": "正在等待上游回應",
             "responseStreaming": "上游已回應，串流傳輸正在進行",
             "trace": "鏈路",
-            "fuzzyMatched": "用戶端請求的是 {name}，已按近似寫法匹配"
+            "fuzzyMatched": "用戶端請求的是 {name}，已按近似寫法匹配",
+            "passthrough": "透傳",
+            "bridged": "協議轉換",
+            "passthroughHint": "用戶端與上游都是 {protocol}，請求與回應原樣透傳",
+            "bridgedHint": "用戶端用 {from}，上游用 {to}，由閘道做協議轉換"
         },
         "trace": {
             "clientRequest": "用戶端請求",
