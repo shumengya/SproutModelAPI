@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-// 首页各处共用的统计维度: 金额, 次数, 词元。
+// 首页各处共用的统计维度: 金额, 次数, Token。
 export type MetricKey = 'cost' | 'count' | 'tokens';
 
 // 趋势图可选的时间周期, 单位为天。

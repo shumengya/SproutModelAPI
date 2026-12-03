@@ -15,7 +15,7 @@ interface ChartPoint {
     stat: Pick<StatsMetricsFormatted, 'request_count' | 'total_cost' | 'total_token'>;
 }
 
-// StatsChart 展示选定指标在选定周期内的趋势, 并汇总该周期的请求, 金额和词元。
+// StatsChart 展示选定指标在选定周期内的趋势, 并汇总该周期的请求, 金额和 Token。
 export function StatsChart() {
     const { data: statsDaily } = useStatsDaily();
     const { data: statsHourly } = useStatsHourly();
