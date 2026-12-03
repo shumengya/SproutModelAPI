@@ -12,6 +12,7 @@ import (
 
 	"github.com/bestruirui/octopus/internal/model"
 	"github.com/bestruirui/octopus/internal/rhttp"
+	"github.com/bestruirui/octopus/internal/utils/modelname"
 	"github.com/charmbracelet/log"
 )
 
@@ -141,7 +142,9 @@ func GetLastUpdateTime() time.Time {
 	return lastUpdateTime
 }
 
-// GetLLMPrice 根据已规范化的模型名返回 API 提供的校准价格。
+// GetLLMPrice 根据模型名返回 API 提供的校准价格。
+// 两侧都先经 modelname.Canonical 规整再比较: 厂商写版本号的习惯不一 (智谱用 glm-5.3, Anthropic 用 claude-sonnet-5-5),
+// 渠道与客户端常写成另一种, 不规整的话 claude-sonnet-5.5 匹配不到价格, glm-5-3 更会被拆成 glm, 5, 3 而误配到 glm-5 的价格。
 func GetLLMPrice(modelName string) *model.LLMPrice {
 	llmPriceLock.RLock()
 	defer llmPriceLock.RUnlock()
@@ -149,17 +152,18 @@ func GetLLMPrice(modelName string) *model.LLMPrice {
 	if price, ok := llmPrice[modelName]; ok {
 		return &price
 	}
-	// 将非字母、数字和小数点字符作为边界，使标准模型名可以出现在任意前缀或后缀之间。
-	modelNameSegments := strings.FieldsFunc(modelName, func(r rune) bool {
-		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '.'
-	})
+	// 规整后以非字母、数字和小数点的字符为边界切段，使标准模型名可以出现在任意前缀或后缀之间。
+	modelNameSegments := modelname.Segments(modelname.Canonical(modelName))
 
 	// 匹配完整且连续的标准名称分段，优先选择分段最多的具体模型。
 	matchedModelID := ""
 	matchedSegmentCount := 0
 	ambiguous := false
 	for modelID, price := range llmPrice {
-		modelIDSegments := strings.Split(modelID, "-")
+		modelIDSegments := modelname.Segments(modelname.Canonical(modelID))
+		if len(modelIDSegments) == 0 {
+			continue
+		}
 		for start := 0; start+len(modelIDSegments) <= len(modelNameSegments); start++ {
 			matched := true
 			for i, segment := range modelIDSegments {

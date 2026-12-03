@@ -11,6 +11,7 @@ import (
 	"github.com/bestruirui/octopus/internal/server/middleware"
 	"github.com/bestruirui/octopus/internal/server/resp"
 	"github.com/bestruirui/octopus/internal/server/router"
+	"github.com/bestruirui/octopus/internal/task"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/lo"
 )
@@ -205,6 +206,7 @@ func updateLLMPrice(c *gin.Context) {
 		resp.Error(c, http.StatusInternalServerError, err.Error())
 		return
 	}
+	task.FillZeroPrices()
 	resp.Success(c, nil)
 }
 
