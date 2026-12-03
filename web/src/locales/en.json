@@ -380,7 +380,8 @@
             "outputCache": "Output/Cache",
             "edit": "Edit",
             "delete": "Delete",
-            "unpriced": "Unpriced"
+            "unpriced": "Unpriced",
+            "noChannel": "Not used by any channel"
         },
         "overlay": {
             "cancel": "Cancel",

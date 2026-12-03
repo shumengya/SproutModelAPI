@@ -13,12 +13,16 @@ import { createPortal } from 'react-dom';
 interface ModelItemProps {
     model: LLMInfo;
     layout?: 'grid' | 'list';
+    channels: string[]; // 提供该模型 (按对外名称) 的渠道名称, 未定价时据此知道该去哪个渠道核对。
 }
+
+const EMPTY_CHANNELS: string[] = [];
+const CHANNEL_BADGE_LIMIT = 3; // 卡片上最多直接列出的渠道数, 其余折成 +N, 全部名单在悬停提示里。
 
 // 缓存编辑弹层实测高度，首次打开即可正确判断是否需要向上弹出
 let cachedEditOverlayHeight = 0;
 
-export const ModelItem = memo(function ModelItem({ model, layout = 'grid' }: ModelItemProps) {
+export const ModelItem = memo(function ModelItem({ model, layout = 'grid', channels = EMPTY_CHANNELS }: ModelItemProps) {
     const t = useTranslations('model');
     const isListLayout = layout === 'list';
     const [isEditOpen, setIsEditOpen] = useState(false);
@@ -201,6 +205,23 @@ export const ModelItem = memo(function ModelItem({ model, layout = 'grid' }: Mod
                         </p>
                     </>
                 )}
+
+                <div className="flex min-w-0 items-center gap-1 overflow-hidden" title={channels.join(', ')}>
+                    {channels.length === 0 ? (
+                        <span className="text-[11px] text-muted-foreground/70">{t('card.noChannel')}</span>
+                    ) : (
+                        <>
+                            {channels.slice(0, CHANNEL_BADGE_LIMIT).map((name) => (
+                                <span key={name} className="max-w-32 shrink-0 truncate rounded-md border border-border/70 bg-muted/40 px-1.5 text-[11px] leading-5 text-muted-foreground">
+                                    {name}
+                                </span>
+                            ))}
+                            {channels.length > CHANNEL_BADGE_LIMIT && (
+                                <span className="shrink-0 text-[11px] text-muted-foreground">+{channels.length - CHANNEL_BADGE_LIMIT}</span>
+                            )}
+                        </>
+                    )}
+                </div>
             </div>
 
             <div

@@ -380,7 +380,8 @@
             "outputCache": "輸出/快取",
             "edit": "編輯",
             "delete": "刪除",
-            "unpriced": "未定價"
+            "unpriced": "未定價",
+            "noChannel": "沒有渠道使用"
         },
         "overlay": {
             "cancel": "取消",

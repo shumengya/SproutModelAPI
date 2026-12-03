@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { ArrowUpAZ } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { useModelList } from '@/api/model';
+import { useChannelStats } from '@/api/channel';
 import { PageActions, usePageActionsStore } from '@/components/common/PageActions';
 import { ModelItem } from './Item';
 import { CreateDialogContent } from './Create';
@@ -48,9 +49,25 @@ export function ModelActions() {
     );
 }
 
+const EMPTY: string[] = [];
+
 // Model 渲染模型列表正文。
 export function Model() {
     const { data: models } = useModelList();
+    const { data: channelStats } = useChannelStats();
+    // 价格按小写的对外模型名记, 渠道模型名大小写不一, 统一小写后再对应。
+    const channelsByModel = useMemo(() => {
+        const map = new Map<string, string[]>();
+        for (const channel of channelStats ?? []) {
+            for (const channelModel of channel.models) {
+                const key = channelModel.model_name.toLowerCase();
+                const names = map.get(key) ?? [];
+                if (!names.includes(channel.channel_name)) names.push(channel.channel_name);
+                map.set(key, names);
+            }
+        }
+        return map;
+    }, [channelStats]);
     const searchTerm = usePageActionsStore((state) => state.searchTerms.model || '');
     const layout = usePageActionsStore((state) => state.layouts.model || 'grid');
     const sortOrder = usePageActionsStore((state) => state.sortOrders.model === 'desc' ? 'desc' : 'asc');
@@ -89,7 +106,7 @@ export function Model() {
             columns={{ default: 1, md: 2, lg: 3 }}
             estimateItemHeight={112}
             getItemKey={(model) => `model-${model.name}`}
-            renderItem={(model) => <ModelItem model={model} layout={layout} />}
+            renderItem={(model) => <ModelItem model={model} layout={layout} channels={channelsByModel.get(model.name.toLowerCase()) ?? EMPTY} />}
         />
     );
 }
