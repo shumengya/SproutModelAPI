@@ -58,9 +58,12 @@ export function Model() {
 
     const sortedModels = useMemo(() => {
         if (!models) return [];
-        return [...models].sort((a, b) =>
-            sortOrder === 'asc' ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name)
-        );
+        // 未定价的排在最前: 它们的请求都按 0 元计费, 混在几十个模型里最容易被漏掉。
+        const unpriced = (m: (typeof models)[number]) => m.input + m.output + m.cache_read + m.cache_write === 0;
+        return [...models].sort((a, b) => {
+            if (unpriced(a) !== unpriced(b)) return unpriced(a) ? -1 : 1;
+            return sortOrder === 'asc' ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
+        });
     }, [models, sortOrder]);
 
     const visibleModels = useMemo(() => {

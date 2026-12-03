@@ -379,7 +379,8 @@
             "inputCache": "Input/Cache",
             "outputCache": "Output/Cache",
             "edit": "Edit",
-            "delete": "Delete"
+            "delete": "Delete",
+            "unpriced": "Unpriced"
         },
         "overlay": {
             "cancel": "Cancel",

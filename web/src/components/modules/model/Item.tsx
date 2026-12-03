@@ -39,6 +39,8 @@ export const ModelItem = memo(function ModelItem({ model, layout = 'grid' }: Mod
     const deleteModel = useDeleteModel();
 
     const { Icon, className: iconClassName, color: brandColor } = useMemo(() => getModelIcon(model.name), [model.name]);
+    // 四项单价全为 0 说明价格库没匹配上又没人手动定价, 这个模型的请求都按 0 元计费, 标红以免漏掉。
+    const unpriced = model.input + model.output + model.cache_read + model.cache_write === 0;
 
     const updateOverlayRect = useCallback(() => {
         const card = cardRef.current;
@@ -146,7 +148,8 @@ export const ModelItem = memo(function ModelItem({ model, layout = 'grid' }: Mod
         <article
             ref={cardRef}
             className={cn(
-                'group relative rounded-3xl border border-border bg-card flex items-center gap-3 p-4',
+                'group relative rounded-3xl border bg-card flex items-center gap-3 p-4',
+                unpriced ? 'border-destructive/60 bg-destructive/5' : 'border-border',
                 (isEditOpen || confirmDelete) && 'z-50'
             )}
         >
@@ -155,8 +158,13 @@ export const ModelItem = memo(function ModelItem({ model, layout = 'grid' }: Mod
             <div className="flex-1 min-w-0 flex flex-col justify-center gap-2">
                 <Tooltip>
                     <TooltipTrigger asChild>
-                        <span className="w-fit max-w-full text-base font-semibold text-card-foreground leading-tight truncate">
-                            {model.name}
+                        <span className="flex w-fit max-w-full items-center gap-1.5 text-base font-semibold text-card-foreground leading-tight">
+                            <span className="truncate">{model.name}</span>
+                            {unpriced && (
+                                <span className="shrink-0 rounded-md bg-destructive/15 px-1.5 py-0.5 text-[11px] font-medium text-destructive">
+                                    {t('card.unpriced')}
+                                </span>
+                            )}
                         </span>
                     </TooltipTrigger>
                     <TooltipContent key={model.name} side="top" sideOffset={10} align="center">
