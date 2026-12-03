@@ -1,35 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from './client';
 
-/**
- * 后端 /api/v1/update 返回的最新发布信息
- */
-interface LatestInfo {
-    tag_name: string;
-    published_at: string;
-    body: string;
-    message: string;
-}
-
-/**
- * 获取最新发布信息 Hook
- * 
- * @example
- * const { data: latestInfo, isLoading, error } = useLatestInfo();
- * 
- * if (isLoading) return <Loading />;
- * if (error) return <Error message={error.message} />;
- * 
- * console.log('Latest tag:', latestInfo?.tag_name);
- */
-export function useLatestInfo() {
-    return useQuery({
-        queryKey: ['update', 'latest'],
-        queryFn: () => apiRequest<LatestInfo>('/api/v1/update'),
-        refetchInterval: 3600000, // 1 小时
-        refetchOnMount: 'always',
-    });
-}
+// 在线更新已关闭：它会从原项目的 Release 覆盖本程序，升级改为手动部署，这里只保留当前版本查询。
 
 /**
  * 获取后端当前版本 Hook
@@ -42,29 +14,5 @@ export function useNowVersion() {
         queryFn: () => apiRequest<string>('/api/v1/update/now-version'),
         refetchInterval: 3600000, // 1 小时
         refetchOnMount: 'always',
-    });
-}
-
-/**
- * 执行更新 Hook
- * 
- * @example
- * const updateCore = useUpdateCore();
- * 
- * updateCore.mutate(undefined, {
- *   onSuccess: () => {
- *     console.log('Update started successfully');
- *   },
- * });
- */
-export function useUpdateCore() {
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: () => apiRequest<string>('/api/v1/update', { method: 'POST' }),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['update', 'latest'] });
-            queryClient.invalidateQueries({ queryKey: ['update', 'now-version'] });
-        },
     });
 }
