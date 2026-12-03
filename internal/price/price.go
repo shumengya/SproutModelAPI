@@ -29,8 +29,11 @@ var developerFamilies = map[string][]string{
 	"zhipuai":    {"glm"},
 	"minimax":    {"minimax"},
 	"moonshotai": {"kimi"},
-	"v0":         {"v0"},
-	"xiaomi":     {"mimo"},
+	// 腾讯混元在 models.dev 没有独立的研发商条目, 原厂价格挂在腾讯云 TokenHub 下;
+	// 那里也代售 deepseek, glm 等第三方模型, 系列前缀限定为 hy / hunyuan, 其余仍以各自原厂为准。
+	"tencent-tokenhub": {"hy", "hunyuan"},
+	"v0":               {"v0"},
+	"xiaomi":           {"mimo"},
 }
 
 var lastUpdateTime time.Time // 最近一次成功更新时间。
