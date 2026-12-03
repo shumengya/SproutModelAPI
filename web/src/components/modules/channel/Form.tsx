@@ -20,6 +20,8 @@ import { FormKeys } from './FormKeys';
 import { IconButton } from '@/components/common/IconButton';
 import { useSettingStore } from '@/stores/setting';
 import { cellKey, isConclusive, useProtocolDetection, type ProtocolDetection } from './detect';
+import { useModelProbe } from './probe';
+import { ModelPicker } from './ModelPicker';
 import {
     emptyFormState,
     fromChannel,
@@ -119,6 +121,8 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
     const [step, setStep] = useState<StepID>(channel ? 'connection' : 'preset');
     // 检测状态放在表单层: 连接页, 凭据页与模型页共用同一份结果, 切换步骤不丢。
     const detection = useProtocolDetection(setState);
+    // 拉取模型同样放在表单层: 凭据页与模型页都能发起拉取, 选择弹窗盖在步骤区上, 与当前在哪一步无关。
+    const probe = useModelProbe(detection);
     const isPending = createChannel.isPending || updateChannel.isPending;
     // 新建与编辑弹窗可同时存在, 控件 id 需按渠道隔离。
     const idPrefix = channel ? `channel-${channel.id}` : 'new-channel';
@@ -205,7 +209,9 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
             </nav>
 
             <div className="flex-1 min-w-0 flex flex-col min-h-0">
-                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-1">
+                <div className="relative flex-1 min-h-0">
+                {probe.picker && <ModelPicker probe={probe} picker={probe.picker} state={state} setState={setState} />}
+                <div className="h-full overflow-y-auto overscroll-contain p-1">
                     {step === 'preset' && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {CHANNEL_PRESETS.map((preset) => (
@@ -277,8 +283,8 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
                         </div>
                     )}
 
-                    {step === 'keys' && <FormKeys state={state} setState={setState} detection={detection} />}
-                    {step === 'grants' && <FormGrants state={state} setState={setState} detection={detection} />}
+                    {step === 'keys' && <FormKeys state={state} setState={setState} probe={probe} />}
+                    {step === 'grants' && <FormGrants state={state} setState={setState} detection={detection} probe={probe} />}
 
                     {step === 'advanced' && (
                         <div className="space-y-4 pt-2">
@@ -358,17 +364,19 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
                         </div>
                     )}
                 </div>
+                </div>
 
                 <div className="shrink-0 flex justify-end gap-2 pt-4">
                     <Button
                         type="button"
                         variant="secondary"
                         onClick={() => setIsOpen(false)}
+                        disabled={probe.picker !== null}
                         className="rounded-xl h-9 px-4"
                     >
                         {t('cancel')}
                     </Button>
-                    <Button type="submit" disabled={isPending || !canSubmit} className="rounded-xl h-9 px-4">
+                    <Button type="submit" disabled={isPending || !canSubmit || probe.picker !== null} className="rounded-xl h-9 px-4">
                         {channel ? t('save') : t('submit')}
                     </Button>
                 </div>

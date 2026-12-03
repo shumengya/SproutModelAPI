@@ -491,7 +491,7 @@
             "grantCollapseAll": "全部折疊",
             "modelAdd": "新增",
             "modelCustomPlaceholder": "模型名稱",
-            "modelRefresh": "拉取",
+            "modelRefresh": "拉取模型",
             "modelNoSelected": "暫無模型",
             "modelRefreshSuccess": "已拉取 {count} 個模型",
             "modelRefreshFailed": "拉取失敗",
@@ -528,7 +528,20 @@
             "modelAddAlias": "新增別名（指向同一上游模型）",
             "modelExposedPlaceholder": "對外名稱，如 claude-sota",
             "modelUpstreamPlaceholder": "上游模型名",
-            "modelNameTaken": "模型名 {name} 已存在"
+            "modelNameTaken": "模型名 {name} 已存在",
+            "modelPickerTitle": "選擇要加入的模型（憑據 {key}）",
+            "modelPickerSummary": "上游共 {total} 個，其中 {fresh} 個未加入，已選 {selected} 個",
+            "modelPickerSearch": "搜尋模型名",
+            "modelPickerOnlyFresh": "只看未加入",
+            "modelPickerSelectVisible": "全選目前 {count} 個",
+            "modelPickerUnselectVisible": "取消目前全選",
+            "modelPickerEmpty": "沒有符合條件的模型",
+            "modelPickerAlreadyAdded": "已加入",
+            "modelPickerAutoDetect": "加入後自動檢測協議",
+            "modelPickerDetectCost": "將發出約 {count} 次真實請求",
+            "modelPickerNoDetectHint": "先依模型列表介面推斷協議，之後可在模型頁點 ⚡ 檢測",
+            "modelPickerConfirm": "加入 {count} 個",
+            "modelPickerAdded": "已加入 {count} 個模型"
         }
     }
 }

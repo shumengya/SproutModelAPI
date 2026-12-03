@@ -1,26 +1,24 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'use-intl';
-import { useFetchModel } from '@/api/channel';
+import { useFetchModel, type FetchModel } from '@/api/channel';
 import { ALL_PROTOCOLS, type ProtocolDetection } from './detect';
-import { toChannelConfig, type ChannelFormState } from './state';
+import { grantKey, toChannelConfig, type ChannelFormState } from './state';
 
-// useModelProbe 按凭据拉取上游模型列表, 供模型页与凭据页共用。
-// 拉到的只有模型名: 模型列表接口能通不代表对话接口能通, 协议一律交给随后的实测检测决定。
+// PickerState 是一次拉取的结果, 等用户在弹窗里挑选要加入的模型。
+export type PickerState = { keyName: string; fetched: FetchModel[] };
+
+// useModelProbe 按凭据拉取上游模型列表, 结果先交给选择弹窗, 由用户决定加入哪些、是否检测协议。
+// 不再拉到即全部加入并检测: 聚合类渠道动辄几百个模型, 全部加入会让列表与检测请求一起卡死, 也会耗光套餐额度。
 export function useModelProbe(detection: ProtocolDetection) {
     const t = useTranslations('channel.form');
     const fetchModel = useFetchModel();
     const [pendingKey, setPendingKey] = useState<string | null>(null); // 正在拉取的凭据名称, 只转动该行的图标。
+    const [picker, setPicker] = useState<PickerState | null>(null);
 
-    // probe 拉取指定凭据可用的模型并入模型集合, 再对新出现的模型检测全部协议。
-    // 已有模型不重测: 每格检测都是一次真实的上游请求, 套餐类渠道有请求次数额度; 需要重测时用表头的检测按钮。
-    // 上游未返回但本地已有的模型保留: 静默删除会打断正在使用该模型的路由。
-    const probe = async (
-        state: ChannelFormState,
-        setState: Dispatch<SetStateAction<ChannelFormState>>,
-        keyName: string,
-    ) => {
-        // 模型页的刷新按钮不按凭据禁用, 选中的凭据可能还没填 Key, 在此挡掉空请求。
+    // probe 拉取指定凭据可用的模型并打开选择弹窗。
+    const probe = async (state: ChannelFormState, keyName: string) => {
+        // 模型页的拉取按钮不按凭据禁用, 选中的凭据可能还没填 Key, 在此挡掉空请求。
         const channelKey = state.keys.find((k) => k.name === keyName);
         if (!channelKey || channelKey.key.trim() === '') return;
 
@@ -34,15 +32,7 @@ export function useModelProbe(detection: ProtocolDetection) {
                 toast.warning(t('modelRefreshEmpty'));
                 return;
             }
-            // 已被某个对外名称映射过去的上游模型不再重复加入, 否则改过名的模型每次刷新都会以原名冒出来。
-            const mapped = new Set(Object.values(state.upstreams));
-            const added = fetched.map(({ name }) => name).filter((name) => !state.models.includes(name) && !mapped.has(name));
-            const next = { ...state, models: [...state.models, ...added] };
-            setState(next);
-            toast.success(t('modelRefreshSuccess', { count: fetched.length }));
-            if (added.length > 0) {
-                void detection.detect(next, { models: added, keyNames: [keyName], protocols: ALL_PROTOCOLS });
-            }
+            setPicker({ keyName, fetched });
         } catch (error) {
             toast.error(t('modelRefreshFailed'), { description: String(error) });
         } finally {
@@ -50,5 +40,36 @@ export function useModelProbe(detection: ProtocolDetection) {
         }
     };
 
-    return { probe, pendingKey };
+    // confirm 把选中的模型加入表单。勾选自动检测时授权全部交给实测;
+    // 不检测时先用拉取接口给出的协议作为初始授权 (只说明模型列表接口能通), 之后可随时在模型页重测。
+    const confirm = (
+        state: ChannelFormState,
+        setState: Dispatch<SetStateAction<ChannelFormState>>,
+        selected: string[],
+        autoDetect: boolean,
+    ) => {
+        if (!picker) return;
+        const added = selected.filter((name) => !state.models.includes(name));
+        const grants = new Map(state.grants);
+        if (!autoDetect) {
+            const protocolsByName = new Map(picker.fetched.map((m) => [m.name, m.protocols]));
+            for (const name of added) {
+                const protocols = protocolsByName.get(name) ?? 0;
+                if (protocols) grants.set(grantKey(name, picker.keyName), protocols);
+            }
+        }
+        const next = { ...state, models: [...state.models, ...added], grants };
+        setState(next);
+        setPicker(null);
+        if (added.length > 0) {
+            toast.success(t('modelPickerAdded', { count: added.length }));
+            if (autoDetect) {
+                void detection.detect(next, { models: added, keyNames: [picker.keyName], protocols: ALL_PROTOCOLS });
+            }
+        }
+    };
+
+    return { probe, pendingKey, picker, confirm, cancel: () => setPicker(null) };
 }
+
+export type ModelProbe = ReturnType<typeof useModelProbe>;

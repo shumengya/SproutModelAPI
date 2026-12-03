@@ -491,7 +491,7 @@
             "grantCollapseAll": "Collapse all",
             "modelAdd": "Add",
             "modelCustomPlaceholder": "Model name",
-            "modelRefresh": "Fetch",
+            "modelRefresh": "Fetch models",
             "modelNoSelected": "No models",
             "modelRefreshSuccess": "Fetched {count} models",
             "modelRefreshFailed": "Fetch failed",
@@ -528,7 +528,20 @@
             "modelAddAlias": "Add alias (same upstream model)",
             "modelExposedPlaceholder": "Exposed name, e.g. claude-sota",
             "modelUpstreamPlaceholder": "Upstream model name",
-            "modelNameTaken": "Model name {name} already exists"
+            "modelNameTaken": "Model name {name} already exists",
+            "modelPickerTitle": "Choose models to add (key {key})",
+            "modelPickerSummary": "{total} upstream models, {fresh} not added yet, {selected} selected",
+            "modelPickerSearch": "Search model name",
+            "modelPickerOnlyFresh": "Only not added",
+            "modelPickerSelectVisible": "Select {count} shown",
+            "modelPickerUnselectVisible": "Unselect shown",
+            "modelPickerEmpty": "No matching models",
+            "modelPickerAlreadyAdded": "Added",
+            "modelPickerAutoDetect": "Test protocols after adding",
+            "modelPickerDetectCost": "about {count} real requests",
+            "modelPickerNoDetectHint": "Protocols are guessed from the model list; test later with ⚡",
+            "modelPickerConfirm": "Add {count}",
+            "modelPickerAdded": "Added {count} models"
         }
     }
 }

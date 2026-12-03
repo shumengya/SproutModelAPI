@@ -491,7 +491,7 @@
             "grantCollapseAll": "全部折叠",
             "modelAdd": "添加",
             "modelCustomPlaceholder": "模型名称",
-            "modelRefresh": "拉取",
+            "modelRefresh": "拉取模型",
             "modelNoSelected": "暂无模型",
             "modelRefreshSuccess": "已拉取 {count} 个模型",
             "modelRefreshFailed": "拉取失败",
@@ -528,7 +528,20 @@
             "modelAddAlias": "添加别名（指向同一上游模型）",
             "modelExposedPlaceholder": "对外名称，如 claude-sota",
             "modelUpstreamPlaceholder": "上游模型名",
-            "modelNameTaken": "模型名 {name} 已存在"
+            "modelNameTaken": "模型名 {name} 已存在",
+            "modelPickerTitle": "选择要加入的模型（凭据 {key}）",
+            "modelPickerSummary": "上游共 {total} 个，其中 {fresh} 个未加入，已选 {selected} 个",
+            "modelPickerSearch": "搜索模型名",
+            "modelPickerOnlyFresh": "只看未加入",
+            "modelPickerSelectVisible": "全选当前 {count} 个",
+            "modelPickerUnselectVisible": "取消当前全选",
+            "modelPickerEmpty": "没有符合条件的模型",
+            "modelPickerAlreadyAdded": "已加入",
+            "modelPickerAutoDetect": "加入后自动检测协议",
+            "modelPickerDetectCost": "将发出约 {count} 次真实请求",
+            "modelPickerNoDetectHint": "先按模型列表接口推断协议，之后可在模型页点 ⚡ 检测",
+            "modelPickerConfirm": "加入 {count} 个",
+            "modelPickerAdded": "已加入 {count} 个模型"
         }
     }
 }

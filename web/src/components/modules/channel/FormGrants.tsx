@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/select';
 import { IconButton } from '@/components/common/IconButton';
 import { cn } from '@/lib/utils';
-import { useModelProbe } from './probe';
+import type { ModelProbe } from './probe';
 import { ALL_PROTOCOLS, cellKey, isConclusive, type ProtocolDetection } from './detect';
 import { grantKey, upstreamOf, type ChannelFormState } from './state';
 
@@ -135,13 +135,14 @@ function GrantCells({ state, detection, models, keyNames, remove, icon: Icon, ti
 // FormGrants 模型集合与协议检测表。
 // 每格的协议支持由真实请求检测决定: 新增模型与拉取到的新模型自动检测, 点任意一格重测该格覆盖的范围,
 // 工具栏的检测按钮重测全部; 通过即授权该协议, 明确不通即撤销, 结论不明的保持原状。
-export function FormGrants({ state, setState, detection }: {
+export function FormGrants({ state, setState, detection, probe }: {
     state: ChannelFormState;
     setState: SetFormState;
     detection: ProtocolDetection;
+    probe: ModelProbe;
 }) {
     const t = useTranslations('channel.form');
-    const { probe, pendingKey } = useModelProbe(detection);
+    const { pendingKey } = probe;
     const [expanded, setExpanded] = useState<Set<string>>(new Set()); // 已展开的模型名, 支持同时展开多个。
     const [adding, setAdding] = useState('');
     const [selectedKey, setSelectedKey] = useState('');
@@ -250,7 +251,7 @@ export function FormGrants({ state, setState, detection }: {
                     <Plus className="size-4" />
                 </IconButton>
                 <IconButton
-                    onClick={() => probe(state, setState, activeKey)}
+                    onClick={() => void probe.probe(state, activeKey)}
                     disabled={pendingKey !== null || !state.base_url.trim()}
                     className="size-9"
                     tip={t('modelRefresh')}
