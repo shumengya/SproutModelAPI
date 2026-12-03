@@ -4,6 +4,7 @@ import (
 	"github.com/bestruirui/octopus/internal/conf"
 	"github.com/bestruirui/octopus/internal/db"
 	"github.com/bestruirui/octopus/internal/op"
+	"github.com/bestruirui/octopus/internal/relay"
 	"github.com/bestruirui/octopus/internal/server"
 	"github.com/bestruirui/octopus/internal/task"
 	"github.com/bestruirui/octopus/internal/utils/shutdown"
@@ -41,6 +42,13 @@ var startCmd = &cobra.Command{
 			log.Errorf("user init error: %v", err)
 			return
 		}
+
+		// 日志落盘在 HTTP 服务之前启动, 关停时排在它之后: 关掉服务时被打断的请求也要写进历史。
+		if err := relay.InitLogStore(); err != nil {
+			log.Errorf("request log store init error: %v", err)
+			return
+		}
+		shutdown.Register(relay.CloseLogStore)
 
 		if err := server.Start(); err != nil {
 			log.Errorf("server start error: %v", err)

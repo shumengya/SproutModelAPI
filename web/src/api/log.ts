@@ -1,6 +1,6 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { apiRequest } from './client';
+import { apiRequest, queryClient } from './client';
 
 // RequestState 表示 Relay 请求的实时状态。
 export type RequestState = 'running' | 'committed' | 'success' | 'failed' | 'canceled';
@@ -47,6 +47,22 @@ export interface RelayLogOverview {
 export function useClearLogs() {
     return useMutation({
         mutationFn: () => apiRequest<null>('/api/v1/log/clear', { method: 'DELETE' }),
+        onSuccess: () => queryClient.removeQueries({ queryKey: ['logs', 'history'] }),
+    });
+}
+
+const HISTORY_PAGE_SIZE = 50;
+
+// useLogHistory 分页拉取已落盘的历史日志：实时状态流只带内存里最近的请求，更早的与服务重启前的从这里翻。
+// 按 ID 倒序翻页，下一页从上一页最小的 ID 之前开始。
+export function useLogHistory() {
+    return useInfiniteQuery({
+        queryKey: ['logs', 'history'],
+        queryFn: ({ pageParam }) =>
+            apiRequest<RelayLogOverview[]>(`/api/v1/log/history?limit=${HISTORY_PAGE_SIZE}${pageParam ? `&before=${pageParam}` : ''}`),
+        initialPageParam: 0,
+        getNextPageParam: (last) => (last.length < HISTORY_PAGE_SIZE ? undefined : last[last.length - 1].id),
+        staleTime: Infinity,
     });
 }
 

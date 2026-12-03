@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ScrollText, Trash2 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { useClearLogs } from '@/api/log';
@@ -8,8 +9,20 @@ import { toast } from 'sonner';
 export function SettingLog() {
     const t = useTranslations('setting');
     const clearLogs = useClearLogs();
+    // 清空会删掉已落盘的全部历史与链路文件, 第一次点击只进入确认态, 3 秒内再点才执行。
+    const [confirming, setConfirming] = useState(false);
+    useEffect(() => {
+        if (!confirming) return;
+        const timer = window.setTimeout(() => setConfirming(false), 3000);
+        return () => window.clearTimeout(timer);
+    }, [confirming]);
 
     const handleClearLogs = () => {
+        if (!confirming) {
+            setConfirming(true);
+            return;
+        }
+        setConfirming(false);
         clearLogs.mutate(undefined, {
             onSuccess: () => toast.success(t('log.clearSuccess')),
             onError: () => toast.error(t('log.clearFailed')),
@@ -34,7 +47,7 @@ export function SettingLog() {
                     disabled={clearLogs.isPending}
                     className="rounded-xl"
                 >
-                    {clearLogs.isPending ? t('log.clear.clearing') : t('log.clear.button')}
+                    {clearLogs.isPending ? t('log.clear.clearing') : confirming ? t('log.clear.confirm') : t('log.clear.button')}
                 </Button>
             </div>
         </div>

@@ -30,6 +30,10 @@ func init() {
 				Handle(getResponseBody),
 		).
 		AddRoute(
+			router.NewRoute("/history", http.MethodGet).
+				Handle(getHistory),
+		).
+		AddRoute(
 			router.NewRoute("/trace/:id", http.MethodGet).
 				Handle(getTrace),
 		).
@@ -67,9 +71,12 @@ func stopRequest(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// clearLog 删除全部已完成的请求记录，并在释放记录引用后主动执行垃圾回收。
+// clearLog 删除全部已完成的请求记录 (含已落盘的历史与链路文件)，并在释放记录引用后主动执行垃圾回收。
 func clearLog(c *gin.Context) {
-	relay.Clear()
+	if err := relay.Clear(); err != nil {
+		resp.Error(c, http.StatusInternalServerError, err.Error())
+		return
+	}
 	runtime.GC()
 	c.Status(http.StatusNoContent)
 }
@@ -82,6 +89,35 @@ func getRequestBody(c *gin.Context) {
 		return
 	}
 	resp.Success(c, relay.RequestBody(id))
+}
+
+// getHistory 按 ID 倒序分页返回已落盘的请求摘要; before 为上一页最小的 ID, 留空从最新开始。
+// 实时状态流只带内存里的最近 50 条, 更早的与重启前的请求从这里翻。
+func getHistory(c *gin.Context) {
+	var before uint64
+	if text := c.Query("before"); text != "" {
+		parsed, err := strconv.ParseUint(text, 10, 64)
+		if err != nil {
+			resp.Error(c, http.StatusBadRequest, "invalid before")
+			return
+		}
+		before = parsed
+	}
+	limit := 50
+	if text := c.Query("limit"); text != "" {
+		parsed, err := strconv.Atoi(text)
+		if err != nil || parsed < 1 || parsed > 200 {
+			resp.Error(c, http.StatusBadRequest, "limit must be 1-200")
+			return
+		}
+		limit = parsed
+	}
+	logs, err := relay.History(c.Request.Context(), before, limit)
+	if err != nil {
+		resp.Error(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	resp.Success(c, logs)
 }
 
 // getTrace 返回指定请求的完整链路: 客户端请求, 各轮发往上游的请求与上游响应, 以及回给客户端的响应。

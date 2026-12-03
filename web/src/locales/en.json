@@ -300,7 +300,8 @@
             "clear": {
                 "label": "Clear History Logs",
                 "button": "Clear",
-                "clearing": "Clearing..."
+                "clearing": "Clearing...",
+                "confirm": "Click again to confirm"
             },
             "clearSuccess": "Logs cleared",
             "clearFailed": "Failed to clear logs"
@@ -397,7 +398,8 @@
     "log": {
         "list": {
             "empty": "No logs yet",
-            "disconnected": "Log stream disconnected, reconnecting"
+            "disconnected": "Log stream disconnected, reconnecting",
+            "end": "End of history; older logs have expired"
         },
         "status": {
             "committed": "Responding"

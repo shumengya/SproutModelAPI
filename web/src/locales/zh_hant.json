@@ -300,7 +300,8 @@
             "clear": {
                 "label": "清空歷史日誌",
                 "button": "清空",
-                "clearing": "清空中..."
+                "clearing": "清空中...",
+                "confirm": "再點一次確認"
             },
             "clearSuccess": "日誌已清空",
             "clearFailed": "清空失敗"
@@ -397,7 +398,8 @@
     "log": {
         "list": {
             "empty": "暫無日誌",
-            "disconnected": "日誌連線已中斷，正在重新連線"
+            "disconnected": "日誌連線已中斷，正在重新連線",
+            "end": "已經到底了，更早的日誌已過保留期"
         },
         "status": {
             "committed": "回應中"

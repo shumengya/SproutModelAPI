@@ -317,6 +317,7 @@ func (r *RequestState) finishLocked(usage *llm.Usage) {
 		_ = op.StatsAPIKeyUpdate(r.apiKeyID, metrics)
 	}
 	publishRequestLocked(r)
+	r.enqueuePersistLocked()
 
 	finished := 0
 	oldest := uint64(0)
@@ -398,45 +399,67 @@ func CloseRequestStream(stream chan RequestState) {
 // RequestBody 返回指定请求保存的原始请求体, 记录不存在时返回空串。
 func RequestBody(id uint64) string {
 	mu.Lock()
-	defer mu.Unlock()
+	request := requests[id]
+	var text string
+	if request != nil {
+		text = request.requestBody
+	}
+	mu.Unlock()
 
-	if request := requests[id]; request != nil {
-		return request.requestBody
+	if request != nil {
+		return text
+	}
+	// 已被挤出内存或进程重启过的请求读落盘文件; 读文件不能持有 mu, 否则会卡住全部请求的状态写入。
+	if detail, err := readDetail(id); err == nil {
+		return detail.Trace.ClientRequest.Body
 	}
 	return ""
 }
 
-// Trace 返回指定请求的链路记录, 记录不存在时第二个返回值为 false。
+// Trace 返回指定请求的链路记录: 先查内存, 已被挤出内存或进程重启过的再读落盘文件; 都没有时第二个返回值为 false。
 func Trace(id uint64) (RequestTrace, bool) {
 	mu.Lock()
 	request := requests[id]
 	mu.Unlock()
 
-	if request == nil {
+	if request != nil {
+		return request.trace.snapshot(), true
+	}
+	detail, err := readDetail(id)
+	if err != nil {
 		return RequestTrace{}, false
 	}
-	return request.trace.snapshot(), true
+	return detail.Trace, true
 }
 
 // ResponseBody 返回指定请求当前保存的响应体, 记录不存在或响应未完成时返回空串。
 func ResponseBody(id uint64) string {
 	mu.Lock()
-	defer mu.Unlock()
+	request := requests[id]
+	var text string
+	if request != nil {
+		text = request.responseBody
+	}
+	mu.Unlock()
 
-	if request := requests[id]; request != nil {
-		return request.responseBody
+	if request != nil {
+		return text
+	}
+	// 已被挤出内存或进程重启过的请求读落盘文件; 读文件不能持有 mu, 否则会卡住全部请求的状态写入。
+	if detail, err := readDetail(id); err == nil {
+		return detail.ResponseBody
 	}
 	return ""
 }
 
-// Clear 删除全部已结束的请求记录。
-func Clear() {
+// Clear 删除全部已结束的请求记录, 包括已落盘的摘要与链路文件; 进行中的请求不受影响。
+func Clear() error {
 	mu.Lock()
-	defer mu.Unlock()
-
 	for id, request := range requests {
 		if request.Status != StatusRunning && request.Status != StatusCommitted {
 			delete(requests, id)
 		}
 	}
+	mu.Unlock()
+	return clearPersisted()
 }

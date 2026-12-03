@@ -30,6 +30,7 @@ type HTTPTrace struct {
 	Headers    map[string]string `json:"headers,omitempty"`     // 请求头或响应头。
 	Body       string            `json:"body"`                  // 正文; 流式响应为按原样拼接的 SSE 事件。
 	Truncated  bool              `json:"truncated,omitempty"`   // 正文超过上限被截断。
+	BodyRef    string            `json:"body_ref,omitempty"`    // 仅出现在落盘文件里: 正文与另一处完全相同时只存引用, 读取时还原。
 }
 
 // appendBody 追加正文, 超过上限的部分丢弃并标记截断。
