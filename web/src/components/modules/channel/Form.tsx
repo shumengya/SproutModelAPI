@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ChevronLeft, Plus, Trash2 } from 'lucide-react';
+import { ChevronLeft, Loader2, Plus, Trash2, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'use-intl';
 import {
+    Protocol,
     type ChannelDetail,
     useChannelDetail,
     useCreateChannel,
@@ -18,6 +19,7 @@ import { FormGrants } from './FormGrants';
 import { FormKeys } from './FormKeys';
 import { IconButton } from '@/components/common/IconButton';
 import { useSettingStore } from '@/stores/setting';
+import { cellKey, isConclusive, useProtocolDetection, type ProtocolDetection } from './detect';
 import {
     emptyFormState,
     fromChannel,
@@ -26,6 +28,59 @@ import {
 } from './state';
 
 type StepID = 'preset' | 'connection' | 'keys' | 'grants' | 'advanced';
+
+// PATH_FIELDS 是连接页的协议路径字段及其协议位。
+const PATH_FIELDS = [
+    ['openai_chat_completion_path', 'OpenAI Chat', Protocol.OpenAIChatCompletion],
+    ['openai_response_path', 'OpenAI Responses', Protocol.OpenAIResponse],
+    ['anthropic_message_path', 'Anthropic', Protocol.AnthropicMessage],
+    ['gemini_path', 'Gemini', Protocol.GeminiContents],
+] as const;
+
+// ProtocolTestButton 在连接页对一个协议检测全部模型 × 凭据, 并汇总通过数; 结果同样写回模型页的授权。
+function ProtocolTestButton({ state, detection, bit }: { state: ChannelFormState; detection: ProtocolDetection; bit: number }) {
+    const t = useTranslations('channel.form');
+    const keyNames = state.keys.filter((k) => k.key.trim()).map((k) => k.name);
+    let pending = 0;
+    let passed = 0;
+    let failed = 0;
+    let unknown = 0;
+    for (const model of state.models) {
+        for (const keyName of keyNames) {
+            const cell = detection.cells.get(cellKey(model, keyName, bit));
+            if (!cell) continue;
+            if (cell.status === 'pending') pending++;
+            else if (cell.result.ok) passed++;
+            else if (isConclusive(cell.result)) failed++;
+            else unknown++;
+        }
+    }
+    const total = state.models.length * keyNames.length;
+    const ready = total > 0 && state.base_url.trim() !== '';
+    return (
+        <span className="flex shrink-0 items-center gap-2">
+            {pending > 0 ? (
+                <span className="text-xs text-muted-foreground tabular-nums">{t('detectProgress', { count: pending })}</span>
+            ) : passed + failed + unknown > 0 && (
+                <span className={`text-xs tabular-nums ${passed > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}`}>
+                    {t('detectSummary', { passed, total: passed + failed + unknown })}
+                </span>
+            )}
+            <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!ready || pending > 0}
+                title={ready ? undefined : t('detectNeedModels')}
+                onClick={() => void detection.detect(state, { models: state.models, keyNames, protocols: [bit] })}
+                className="h-7 rounded-lg px-2 text-xs"
+            >
+                {pending > 0 ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
+                {t('detectTest')}
+            </Button>
+        </span>
+    );
+}
 
 // ChannelForm 新建与编辑共用; 编辑时按 id 取回整份配置, 到齐后再进表单。
 // 配置不随渠道列表下发, 故编辑必然要等这一趟请求; 占位与表单同高, 弹窗不会因此跳动。
@@ -62,6 +117,8 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
     const updateChannel = useUpdateChannel();
     const [state, setState] = useState<ChannelFormState>(channel ? fromChannel(channel) : emptyFormState);
     const [step, setStep] = useState<StepID>(channel ? 'connection' : 'preset');
+    // 检测状态放在表单层: 连接页, 凭据页与模型页共用同一份结果, 切换步骤不丢。
+    const detection = useProtocolDetection(setState);
     const isPending = createChannel.isPending || updateChannel.isPending;
     // 新建与编辑弹窗可同时存在, 控件 id 需按渠道隔离。
     const idPrefix = channel ? `channel-${channel.id}` : 'new-channel';
@@ -188,14 +245,12 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
                                     required
                                 />
                             </div>
-                            {([
-                                ['openai_chat_completion_path', 'OpenAI Chat'],
-                                ['openai_response_path', 'OpenAI Responses'],
-                                ['anthropic_message_path', 'Anthropic'],
-                                ['gemini_path', 'Gemini'],
-                            ] as const).map(([field, label]) => (
+                            {PATH_FIELDS.map(([field, label, bit]) => (
                                 <div key={field} className="space-y-2">
-                                    <Label htmlFor={`${idPrefix}-${field}`}>{label}</Label>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Label htmlFor={`${idPrefix}-${field}`}>{label}</Label>
+                                        <ProtocolTestButton state={state} detection={detection} bit={bit} />
+                                    </div>
                                     <Input
                                         id={`${idPrefix}-${field}`}
                                         value={state[field]}
@@ -219,8 +274,8 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
                         </div>
                     )}
 
-                    {step === 'keys' && <FormKeys state={state} setState={setState} />}
-                    {step === 'grants' && <FormGrants state={state} setState={setState} />}
+                    {step === 'keys' && <FormKeys state={state} setState={setState} detection={detection} />}
+                    {step === 'grants' && <FormGrants state={state} setState={setState} detection={detection} />}
 
                     {step === 'advanced' && (
                         <div className="space-y-4 pt-2">

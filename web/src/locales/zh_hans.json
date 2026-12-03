@@ -490,7 +490,19 @@
             "backToStats": "返回统计",
             "grantClearAll": "清空全部模型",
             "modelRemove": "移除模型",
-            "grantRemove": "移除该凭据的授权"
+            "grantRemove": "移除该凭据的授权",
+            "detectPass": "{protocol} 实测连通，{ms}ms",
+            "detectGranted": "{protocol} 已授权，本次未检测",
+            "detectNone": "{protocol} 未授权",
+            "detectPending": "检测中…",
+            "detectWarn": "结果不确定（限流、超时或上游 5xx），保留原设置",
+            "detectPartial": "{protocol} 仅部分模型或凭据连通",
+            "detectRetest": "点击重新检测",
+            "detectProgress": "检测中 {count}",
+            "detectAll": "检测全部协议",
+            "detectTest": "测试",
+            "detectSummary": "{passed}/{total} 通过",
+            "detectNeedModels": "先在凭据和模型页添加凭据与模型"
         }
     }
 }

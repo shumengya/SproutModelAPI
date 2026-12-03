@@ -147,10 +147,10 @@ func ChannelUpdate(detail *model.ChannelDetail, ctx context.Context) (*model.Cha
 	return &updated, nil
 }
 
-// normalizeChannelConfig 补齐提交配置中的默认值并校验协议路径。
+// NormalizeChannelConfig 补齐提交配置中的默认值并校验协议路径。
 // 路径留空会与地址拼成错误的上游地址, 故一律回退到协议默认路径; Header 恒为数组, 免得落库后读出 null。
 // 全部字段在此去空白: 落库后的配置被读侧无条件信任, 空白与空串都不会再传到转发链路。
-func normalizeChannelConfig(config model.ChannelConfig) (model.ChannelConfig, error) {
+func NormalizeChannelConfig(config model.ChannelConfig) (model.ChannelConfig, error) {
 	config.Name = strings.TrimSpace(config.Name)
 	if config.Name == "" {
 		return config, fmt.Errorf("channel name is required")
@@ -190,11 +190,11 @@ func normalizeChannelConfig(config model.ChannelConfig) (model.ChannelConfig, er
 	return config, nil
 }
 
-// normalizeChannelDetail 规范化整份提交配置; 渠道自身的字段交由 normalizeChannelConfig 处理。
+// normalizeChannelDetail 规范化整份提交配置; 渠道自身的字段交由 NormalizeChannelConfig 处理。
 // 凭据, 模型与授权的名称在此去空白并校验非空: 名称是三者的匹配与引用依据, 集中在入口清理后,
 // 下游三个同步函数拿到的即是干净数据, 无需各自再 trim 一遍。
 func normalizeChannelDetail(detail *model.ChannelDetail) error {
-	config, err := normalizeChannelConfig(detail.ChannelConfig)
+	config, err := NormalizeChannelConfig(detail.ChannelConfig)
 	if err != nil {
 		return err
 	}

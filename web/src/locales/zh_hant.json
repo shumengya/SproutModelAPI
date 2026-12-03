@@ -490,7 +490,19 @@
             "backToStats": "返回統計",
             "grantClearAll": "清空全部模型",
             "modelRemove": "移除模型",
-            "grantRemove": "移除該憑據的授權"
+            "grantRemove": "移除該憑據的授權",
+            "detectPass": "{protocol} 實測連通，{ms}ms",
+            "detectGranted": "{protocol} 已授權，本次未檢測",
+            "detectNone": "{protocol} 未授權",
+            "detectPending": "檢測中…",
+            "detectWarn": "結果不確定（限流、逾時或上游 5xx），保留原設定",
+            "detectPartial": "{protocol} 僅部分模型或憑據連通",
+            "detectRetest": "點擊重新檢測",
+            "detectProgress": "檢測中 {count}",
+            "detectAll": "檢測全部協議",
+            "detectTest": "測試",
+            "detectSummary": "{passed}/{total} 通過",
+            "detectNeedModels": "先在憑據和模型頁新增憑據與模型"
         }
     }
 }

@@ -287,3 +287,22 @@ export function useFetchModel() {
             apiRequest<FetchModel[]>('/api/v1/channel/fetch-model', { method: 'POST', body: data }),
     });
 }
+
+// ProtocolTestResult 是一次协议连通测试的结果；上游失败也以结果对象返回，ok 为假并带原因。
+export type ProtocolTestResult = {
+    ok: boolean;
+    latency_ms: number;
+    status_code: number;
+    error: string;
+};
+
+// testChannelProtocol 用指定凭据与模型对渠道的一个协议端点发一次最小的真实对话请求。
+// 不包成 mutation：检测会并发发出几十个，各自的结果直接写回表单状态，无需 react-query 跟踪。
+export function testChannelProtocol(data: {
+    channel: FetchModelRequest['channel'];
+    key: string;
+    model: string;
+    protocol: number;
+}) {
+    return apiRequest<ProtocolTestResult>('/api/v1/channel/test-protocol', { method: 'POST', body: data });
+}

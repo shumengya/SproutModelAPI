@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { Plus, Trash2, Pencil, Check, RefreshCw } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { IconButton } from '@/components/common/IconButton';
 import { useModelProbe } from './probe';
+import type { ProtocolDetection } from './detect';
 import { grantKey, type ChannelFormState } from './state';
 
 // maskKey 显示凭据尾部, 其余以点替代。
@@ -14,12 +15,13 @@ function maskKey(key: string) {
 
 // FormKeys 渠道凭据的增删改。
 // 凭据改名后其授权要跟着改名, 否则授权会指向已不存在的凭据; 删除凭据同时删掉它的全部授权。
-export function FormKeys({ state, setState }: {
+export function FormKeys({ state, setState, detection }: {
     state: ChannelFormState;
-    setState: (next: ChannelFormState) => void;
+    setState: Dispatch<SetStateAction<ChannelFormState>>;
+    detection: ProtocolDetection;
 }) {
     const t = useTranslations('channel.form');
-    const { probe, pendingKey } = useModelProbe();
+    const { probe, pendingKey } = useModelProbe(detection);
     const [editing, setEditing] = useState<number | null>(null);
     const [draft, setDraft] = useState({ name: '', key: '' });
 

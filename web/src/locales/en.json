@@ -490,7 +490,19 @@
             "backToStats": "Back to Stats",
             "grantClearAll": "Clear all models",
             "modelRemove": "Remove model",
-            "grantRemove": "Remove this key’s grant"
+            "grantRemove": "Remove this key’s grant",
+            "detectPass": "{protocol} reachable, {ms}ms",
+            "detectGranted": "{protocol} granted, not tested yet",
+            "detectNone": "{protocol} not granted",
+            "detectPending": "Testing…",
+            "detectWarn": "Inconclusive (rate limit, timeout or upstream 5xx); setting kept",
+            "detectPartial": "{protocol} works for only some models or keys",
+            "detectRetest": "Click to test again",
+            "detectProgress": "Testing {count}",
+            "detectAll": "Test all protocols",
+            "detectTest": "Test",
+            "detectSummary": "{passed}/{total} passed",
+            "detectNeedModels": "Add keys and models first"
         }
     }
 }

@@ -11,10 +11,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/bestruirui/octopus/internal/model"
 	"github.com/bestruirui/octopus/internal/op"
 	"github.com/bestruirui/octopus/internal/price"
+	"github.com/bestruirui/octopus/internal/relay"
 	"github.com/bestruirui/octopus/internal/rhttp"
 	"github.com/bestruirui/octopus/internal/server/middleware"
 	"github.com/bestruirui/octopus/internal/server/resp"
@@ -54,8 +56,49 @@ func init() {
 		AddRoute(
 			router.NewRoute("/fetch-model", http.MethodPost).
 				Handle(fetchModel),
+		).
+		AddRoute(
+			router.NewRoute("/test-protocol", http.MethodPost).
+				Handle(testProtocol),
 		)
 }
+
+// testProtocol 用指定凭据与模型对渠道的一个协议端点做一次真实的最小对话请求, 结果决定该授权是否支持这个协议。
+// 收的是尚未保存的表单配置, 经与保存相同的规范化: 测通的地址与保存后转发用的地址必须一致。
+// 上游失败按 200 返回结果对象而不是错误: 失败本身就是检测结论, 界面要逐格展示原因。
+func testProtocol(c *gin.Context) {
+	var request struct {
+		Channel  model.ChannelConfig `json:"channel"`                     // 待测的渠道配置。
+		Key      string              `json:"key" binding:"required"`      // 测试使用的上游凭据。
+		Model    string              `json:"model" binding:"required"`    // 测试使用的上游模型。
+		Protocol model.Protocol      `json:"protocol" binding:"required"` // 待测的单个协议位。
+	}
+	if err := c.ShouldBindJSON(&request); err != nil {
+		resp.Error(c, http.StatusBadRequest, resp.ErrInvalidJSON)
+		return
+	}
+	switch request.Protocol {
+	case model.ProtocolOpenAIChatCompletion, model.ProtocolOpenAIResponse, model.ProtocolAnthropicMessage, model.ProtocolGeminiContents:
+	default:
+		resp.Error(c, http.StatusBadRequest, "protocol must be a single defined bit")
+		return
+	}
+	// 渠道尚未命名时也可测试, 名称只为通过规范化的必填校验。
+	if strings.TrimSpace(request.Channel.Name) == "" {
+		request.Channel.Name = "probe"
+	}
+	config, err := op.NormalizeChannelConfig(request.Channel)
+	if err != nil {
+		resp.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), protocolTestTimeout)
+	defer cancel()
+	resp.Success(c, relay.TestProtocol(ctx, model.Channel{ChannelConfig: config}, strings.TrimSpace(request.Key), strings.TrimSpace(request.Model), request.Protocol))
+}
+
+// protocolTestTimeout 是单次协议测试的上限; 推理模型首字较慢, 但测试只要 32 个 Token, 超过半分钟按不通处理。
+const protocolTestTimeout = 30 * time.Second
 
 // getChannelDetail 返回单个渠道的完整配置, 供编辑表单打开时读取。
 // 与列表分开: 整份配置带着路径, 代理与凭据明文, 只有正在编辑的那一个渠道用得上。
@@ -188,7 +231,7 @@ func fetchModel(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	// 探测收的是尚未落库的提交配置, 不经 normalizeChannelConfig, 故在此自行去空白;
+	// 探测收的是尚未落库的提交配置, 不经 NormalizeChannelConfig, 故在此自行去空白;
 	// 其中只有地址是硬需求: 渠道尚未命名时也可试拉, 故名称不在此校验。
 	target := request.Channel
 	target.BaseURL = strings.TrimSpace(target.BaseURL)
