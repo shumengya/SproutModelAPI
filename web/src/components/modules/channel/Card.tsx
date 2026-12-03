@@ -10,6 +10,7 @@ import { CheckCircle2, DollarSign, Layers, MessageSquare, XCircle } from 'lucide
 import { type ChannelStatsFormatted, useEnableChannel } from '@/api/channel';
 import { usePageActionsStore } from '@/components/common/PageActions';
 import { ChannelStats } from './Stats';
+import { ProtocolBadges } from '@/components/common/ProtocolBadges';
 import { ChannelForm } from './Form';
 import { useTranslations } from 'use-intl';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
@@ -81,6 +82,9 @@ export function Card({ channel }: { channel: ChannelStatsFormatted }) {
                             />
                         </div>
                     </header>
+
+                    {/* 协议取自渠道全部授权的并集, 即转发时真正会用到的协议, 而非表单里填了路径的协议。 */}
+                    <ProtocolBadges protocols={channel.protocols} emptyText={t('noProtocol')} className="-mt-2" />
 
                     {layout === 'list' ? (
                         <dl className="grid grid-cols-2 gap-2 lg:grid-cols-5">

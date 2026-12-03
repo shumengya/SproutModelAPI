@@ -9,23 +9,22 @@ import {
 } from '@hello-pangea/dnd';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '@/lib/utils';
-import { getModelIcon } from '@/lib/model-icons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { IconButton } from '@/components/common/IconButton';
+import { ProtocolBadges } from '@/components/common/ProtocolBadges';
 import { useTranslations } from 'use-intl';
-import type { Group } from '@/api/group';
+import type { RouteState } from '@/api/group';
 import { MemberStatus } from './MemberStatus';
+import { channelRouteStatus } from './runtime';
 
+// SelectedMember 是分组内的一个渠道；id 取渠道 ID 的字符串，供拖拽库作稳定键。
 export interface SelectedMember {
     id: string;
-    channel_grant_id: number;
-    name: string;
-    enabled: boolean;
     channel_id: number;
     channel_name: string;
-    key_name: string;
+    enabled: boolean;
     protocols: number;
-    item_id?: number;
+    model_count: number;
 }
 
 function reorderList<T>(list: T[], startIndex: number, endIndex: number): T[] {
@@ -49,9 +48,7 @@ function MemberItem({
     index,
     onReorder,
     onRemove,
-    onActivate,
-    isActive,
-    group,
+    runtime,
     now,
     isRemoving,
     showConfirmDelete = true,
@@ -63,9 +60,7 @@ function MemberItem({
     index: number; // 当前成员在排序数组中的位置。
     onReorder: (members: SelectedMember[]) => void; // 更新成员顺序。
     onRemove: (id: string) => void;
-    onActivate?: (itemId: number) => void;
-    isActive?: boolean;
-    group?: Group; // group 提供成员当前的冷却和亲和时间。
+    runtime?: RouteState[]; // 分组各模型的路由状态；给出时展示运行态，否则展示编辑用的首尾移动按钮。
     now: number; // now 是成员列表共享的当前 Unix 毫秒时间。
     isRemoving?: boolean;
     showConfirmDelete?: boolean;
@@ -73,9 +68,9 @@ function MemberItem({
     dnd: MemberItemDnd;
 }) {
     const t = useTranslations('group');
-    const { Icon, className: iconClassName } = getModelIcon(member.name);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const isDisabled = member.enabled === false;
+    const status = runtime ? channelRouteStatus(runtime, member.channel_id) : null;
 
     return (
         <div
@@ -97,17 +92,8 @@ function MemberItem({
             <div className={cn(
                 'flex items-center gap-2 rounded-lg bg-background px-2.5 py-2 select-none transition-[background-color,opacity] duration-200 relative overflow-hidden',
                 isRemoving && 'opacity-0',
-                isDisabled && 'opacity-60 grayscale',
-                onActivate && member.item_id !== undefined && 'cursor-pointer'
+                isDisabled && 'opacity-60 grayscale'
             )}
-                onClick={() => member.item_id !== undefined && onActivate?.(member.item_id)}
-                onKeyDown={(event) => {
-                    if (event.target !== event.currentTarget || member.item_id === undefined || !onActivate || (event.key !== 'Enter' && event.key !== ' ')) return;
-                    event.preventDefault();
-                    onActivate(member.item_id);
-                }}
-                role={onActivate && member.item_id !== undefined ? 'button' : undefined}
-                tabIndex={onActivate && member.item_id !== undefined ? 0 : undefined}
             >
                 <div
                     className={cn(
@@ -123,32 +109,34 @@ function MemberItem({
                     <GripVertical className="size-3.5 text-muted-foreground" />
                 </div>
 
-                <span className={cn(isDisabled && 'opacity-70')}>
-                    <Icon aria-hidden="true" className={iconClassName} width={18} height={18} />
+                {/* 序号即故障转移顺序，比图标更能说明这一行的位置意义。 */}
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-semibold tabular-nums text-muted-foreground">
+                    {index + 1}
                 </span>
 
-                <div className="flex flex-col min-w-0 flex-1">
+                <div className="flex flex-col gap-0.5 min-w-0 flex-1">
                     <Tooltip>
                         <TooltipTrigger asChild>
                             <span className={cn(
                                 'w-fit max-w-full text-sm font-medium truncate leading-tight',
                                 isDisabled && 'text-muted-foreground'
                             )}>
-                                {member.name}
+                                {member.channel_name}
                             </span>
                         </TooltipTrigger>
-                        <TooltipContent key={member.name} side="top" sideOffset={10} align="center">
-                            {member.name}
+                        <TooltipContent key={member.channel_name} side="top" sideOffset={10} align="center">
+                            {member.channel_name}
                         </TooltipContent>
                     </Tooltip>
-                    <span className="text-[10px] text-muted-foreground truncate leading-tight">
-                        {member.key_name ? `${member.channel_name} · ${member.key_name}` : member.channel_name}
+                    <span className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground leading-tight">
+                        <span className="shrink-0">{isDisabled ? t('card.channelDisabled') : t('card.modelCount', { count: member.model_count })}</span>
+                        <ProtocolBadges protocols={member.protocols} />
                     </span>
                 </div>
 
-                {group && <MemberStatus group={group} itemId={member.item_id} now={now} active={isActive} activeClassName="p-1" />}
+                {status && <MemberStatus {...status} now={now} activeClassName="p-1" />}
 
-                {!group && (
+                {!runtime && (
                     <>
                         <IconButton
                             disabled={index === 0 || isRemoving || dnd.isDragging}
@@ -230,9 +218,7 @@ interface MemberListProps {
     members: SelectedMember[];
     onReorder: (members: SelectedMember[]) => void;
     onRemove: (id: string) => void;
-    onActivate?: (itemId: number) => void;
-    activeItemId?: number;
-    group?: Group; // group 提供当前模式和成员运行状态。
+    runtime?: RouteState[]; // 分组各模型的路由状态，仅展示运行态时需要。
     now?: number; // now 是页面共享的当前 Unix 毫秒时间，仅展示运行态时需要。
     /**
      * When true, auto-scroll the list to bottom when a *new visible* member appears
@@ -264,9 +250,7 @@ export function MemberList({
     members,
     onReorder,
     onRemove,
-    onActivate,
-    activeItemId,
-    group,
+    runtime,
     now = 0,
     autoScrollOnAdd = true,
     onDragStart,
@@ -362,9 +346,7 @@ export function MemberList({
                                 index={rubric.source.index}
                                 onReorder={onReorder}
                                 onRemove={onRemove}
-                                onActivate={onActivate}
-                                isActive={members[rubric.source.index].item_id === activeItemId}
-                                group={group}
+                                runtime={runtime}
                                 now={now}
                                 isRemoving={false}
                                 showConfirmDelete={showConfirmDelete}
@@ -398,9 +380,7 @@ export function MemberList({
                                                 index={index}
                                                 onReorder={onReorder}
                                                 onRemove={onRemove}
-                                                onActivate={onActivate}
-                                                isActive={member.item_id === activeItemId}
-                                                group={group}
+                                                runtime={runtime}
                                                 now={now}
                                                 isRemoving={removingIds.has(member.id)}
                                                 showConfirmDelete={showConfirmDelete}

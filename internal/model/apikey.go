@@ -7,5 +7,6 @@ type APIKey struct {
 	Enabled         bool     `json:"enabled" gorm:"default:true"`
 	ExpireAt        int64    `json:"expire_at,omitempty"`
 	MaxCost         float64  `json:"max_cost,omitempty"`
-	SupportedModels []string `json:"supported_models" gorm:"serializer:json"` // 允许访问的分组名称, 空表示不限制; 以 JSON 数组存储, 读写两侧都无需再拆分隔符。
+	GroupID         int      `json:"group_id" gorm:"not null;default:0"`      // 所属分组 ID; 0 表示归属 default 分组, 使旧 Key 与旧备份无需改写即可继续使用。
+	SupportedModels []string `json:"supported_models" gorm:"serializer:json"` // 在所属分组内进一步限定可用的模型名称, 空表示不限制; 以 JSON 数组存储。
 }

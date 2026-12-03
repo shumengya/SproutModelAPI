@@ -15,17 +15,20 @@ import (
 	"github.com/looplj/axonhub/llm/transformer/anthropic"
 	"github.com/looplj/axonhub/llm/transformer/openai"
 	"github.com/looplj/axonhub/llm/transformer/openai/responses"
+	"github.com/tidwall/gjson"
 )
 
 // buildPassthroughRequest 构造同协议透传的上游请求: 目标地址, 认证和请求体由渠道决定, 客户端的其余请求头和查询参数
 // 经 MergeInboundRequest 透传给上游, 其中认证类, 库自管类和逐跳类请求头会被丢弃以免覆盖渠道凭据。
 // 地址与认证取自出站转换器对一个占位请求的转换结果, 使透传与跨协议转换共用同一套地址拼接, 避免两处规则分歧;
-// openai 与 anthropic 出站转换器会校验模型名非空, 故占位请求必须带本轮真实的上游模型名。
-func buildPassthroughRequest(format llm.APIFormat, raw *httpclient.Request, channel model.Channel, outbound transformer.Outbound, modelName string) (*httpclient.Request, error) {
+// openai 与 anthropic 出站转换器会校验模型名非空, 故占位请求必须带本轮真实的上游模型名;
+// gemini 出站转换器按模型名与流式标志拼出地址, 故占位请求还需带上本次是否流式。
+func buildPassthroughRequest(format llm.APIFormat, raw *httpclient.Request, channel model.Channel, outbound transformer.Outbound, modelName string, streaming bool) (*httpclient.Request, error) {
 	probeText := "probe"
 	probe, err := outbound.TransformRequest(context.Background(), &llm.Request{
 		Model:    modelName,
 		Messages: []llm.Message{{Role: "user", Content: llm.MessageContent{Content: &probeText}}},
+		Stream:   &streaming,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("resolve upstream endpoint: %w", err)
@@ -145,6 +148,18 @@ func inspectStreamEvent(format llm.APIFormat, event *httpclient.StreamEvent) (bo
 			return true, &llm.ResponseError{Detail: llm.ErrorDetail{Message: failure.Error.Message, Type: failure.Error.Type, RequestID: failure.RequestID}}
 		}
 		return false, nil
+
+	case llm.APIFormatGeminiContents:
+		// Gemini 流没有结束事件, 以连接关闭为终态; 只需识别以事件形式下发的错误对象。
+		failure := gjson.GetBytes(event.Data, "error")
+		if !failure.Exists() {
+			return false, nil
+		}
+		message := failure.Get("message").String()
+		if message == "" {
+			message = "gemini stream error"
+		}
+		return true, &llm.ResponseError{Detail: llm.ErrorDetail{Message: message, Type: failure.Get("status").String(), Code: failure.Get("code").String()}}
 
 	default:
 		return false, nil

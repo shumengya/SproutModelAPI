@@ -14,14 +14,12 @@ import (
 )
 
 var (
-	groupCache     = cache.New[int, model.Group](16) // 按主键保存完整分组配置。
-	groupNameIndex = cache.New[string, int](16)      // 客户端模型名对应的分组主键。
+	groupCache     = cache.New[int, model.Group](16) // 按主键保存分组的库内行与分组项。
+	groupNameIndex = cache.New[string, int](16)      // 分组名称对应的分组主键。
 )
 
-// GroupList 返回缓存中的全部分组, 成员已补齐界面展示所需的名称与可用性, 按名称定序。
-// 不含实时路由状态: 路由状态由 Relay 持有, 而 Relay 依赖本包, 故由处理器在返回前补齐。
-// 定序是为 API Key 面板的模型选择器: 那里没有排序开关, 而缓存遍历顺序随机;
-// 分组页自带升降序开关, 会按开关重排, 不依赖此顺序。
+// GroupList 返回全部分组, 已补齐分组项展示字段与可转发模型, 按名称定序。
+// 定序是为 API Key 表单的分组选择器: 那里没有排序开关, 而缓存遍历顺序随机。
 func GroupList() []model.Group {
 	groups := make([]model.Group, 0, groupCache.Len())
 	for _, group := range groupCache.GetAll() {
@@ -31,8 +29,7 @@ func GroupList() []model.Group {
 	return groups
 }
 
-// GroupGet 返回指定分组的读取副本, 成员已补齐界面展示所需的名称与可用性。
-// 不含实时路由状态: 与 GroupList 同理, 由处理器在返回前补齐。
+// GroupGet 返回指定分组的读取副本。
 func GroupGet(id int) (model.Group, error) {
 	group, ok := groupCache.Get(id)
 	if !ok {
@@ -41,36 +38,61 @@ func GroupGet(id int) (model.Group, error) {
 	return groupSnapshot(group), nil
 }
 
-// GroupListModel 返回缓存中的全部分组模型名, 按名称定序。
-// 两个消费方都不提供排序开关: /v1/models 由第三方客户端直接展示, API Key 面板按返回顺序列出可用模型,
-// 而缓存遍历顺序随机, 故顺序须由此处定稿。
-func GroupListModel() []string {
-	models := make([]string, 0, groupCache.Len())
-	for _, group := range groupCache.GetAll() {
-		models = append(models, group.Name)
+// GroupOfAPIKey 返回 API Key 所归属的分组; 主键为 0 时归属 default 分组。
+// 指向的分组已不存在时报错而不回落到 default: 回落会让 Key 悄悄用上本不该开放给它的渠道。
+func GroupOfAPIKey(groupID int) (model.Group, error) {
+	if groupID == 0 {
+		id, ok := groupNameIndex.Get(model.DefaultGroupName)
+		if !ok {
+			return model.Group{}, fmt.Errorf("default group not found")
+		}
+		groupID = id
 	}
-	sort.Strings(models)
-	return models
+	return GroupGet(groupID)
 }
 
-// GroupGetByName 返回客户端模型名称对应的分组配置, 供转发选路使用。
-// 渠道或凭据被禁用及授权两侧缺失的成员不参与选路, 重新可用后会在下一轮读取时自动恢复。
-func GroupGetByName(name string) (model.Group, error) {
-	groupID, ok := groupNameIndex.Get(name)
-	if !ok {
-		return model.Group{}, fmt.Errorf("group not found")
+// GroupRouteCandidates 按优先级列出分组内提供指定模型的全部授权, 含不可用的候选。
+// 同一渠道内的多份凭据按名称排在该渠道的位置上: 凭据之间没有人为顺序, 按名称至少保证每次一致。
+// 返回空切片说明分组里根本没有该模型, 调用方据此立即拒绝; 非空但全不可用时则应等待渠道恢复。
+func GroupRouteCandidates(group model.Group, modelName string) []model.GroupRouteCandidate {
+	// 先按模型名筛出授权并按渠道归拢, 避免每个分组项都扫一遍全部授权。
+	grantsByChannel := make(map[int][]model.GroupRouteCandidate)
+	for _, grant := range channelGrantCache.GetAll() {
+		channelModel, ok := channelModelCache.Get(grant.ChannelModelID)
+		if !ok || channelModel.Name != modelName {
+			continue
+		}
+		channelKey, ok := channelKeyCache.Get(grant.ChannelKeyID)
+		if !ok {
+			continue
+		}
+		grantsByChannel[channelModel.ChannelID] = append(grantsByChannel[channelModel.ChannelID], model.GroupRouteCandidate{
+			GrantID:   grant.ID,
+			ChannelID: channelModel.ChannelID,
+			KeyName:   channelKey.Name,
+			Protocols: grant.Protocols,
+			Available: channelKey.Enabled,
+		})
 	}
-	group, ok := groupCache.Get(groupID)
-	if !ok {
-		return model.Group{}, fmt.Errorf("group not found")
+
+	candidates := make([]model.GroupRouteCandidate, 0)
+	for _, item := range group.Items {
+		channel, ok := channelCache.Get(item.ChannelID)
+		if !ok {
+			continue
+		}
+		grants := grantsByChannel[item.ChannelID]
+		sort.Slice(grants, func(i, j int) bool { return grants[i].KeyName < grants[j].KeyName })
+		for _, grant := range grants {
+			grant.ChannelName = channel.Name
+			grant.Available = grant.Available && channel.Enabled
+			candidates = append(candidates, grant)
+		}
 	}
-	group = groupSnapshot(group)
-	group.Items = slices.DeleteFunc(group.Items, func(item model.GroupItem) bool { return !item.Available })
-	return group, nil
+	return candidates
 }
 
-// GroupCreate 创建分组及其成员并刷新缓存, 返回创建后的分组。
-// 成员的提交顺序即优先级顺序。
+// GroupCreate 创建分组及其渠道并刷新缓存; 渠道的提交顺序即优先级顺序。
 func GroupCreate(req *model.GroupCreateRequest, ctx context.Context) (*model.Group, error) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
@@ -78,16 +100,18 @@ func GroupCreate(req *model.GroupCreateRequest, ctx context.Context) (*model.Gro
 	}
 	group := model.Group{
 		Name:        name,
-		Mode:        req.Mode,
+		Description: strings.TrimSpace(req.Description),
 		RelayConfig: req.RelayConfig,
-		Items:       make([]model.GroupItem, len(req.Items)),
-	}
-	if group.Mode == "" {
-		group.Mode = model.GroupModeManual
+		Items:       make([]model.GroupItem, 0, len(req.Items)),
 	}
 	model.NormalizeGroupRelayConfig(&group.RelayConfig)
-	for i, item := range req.Items {
-		group.Items[i] = model.GroupItem{ChannelGrantID: item.ChannelGrantID, Priority: i + 1}
+	seen := make(map[int]bool, len(req.Items))
+	for _, item := range req.Items {
+		if seen[item.ChannelID] {
+			continue
+		}
+		seen[item.ChannelID] = true
+		group.Items = append(group.Items, model.GroupItem{ChannelID: item.ChannelID, Priority: len(group.Items) + 1})
 	}
 	if err := db.GetDB().WithContext(ctx).Create(&group).Error; err != nil {
 		return nil, err
@@ -98,7 +122,7 @@ func GroupCreate(req *model.GroupCreateRequest, ctx context.Context) (*model.Gro
 	return &snapshot, nil
 }
 
-// GroupUpdate 更新分组配置, 成员和当前成员，并返回刷新后的分组。
+// GroupUpdate 更新分组配置与渠道集合, 返回刷新后的分组。
 func GroupUpdate(id int, req *model.GroupUpdateRequest, ctx context.Context) (*model.Group, error) {
 	oldGroup, ok := groupCache.Get(id)
 	if !ok {
@@ -113,12 +137,16 @@ func GroupUpdate(id int, req *model.GroupUpdateRequest, ctx context.Context) (*m
 		if name == "" {
 			return nil, fmt.Errorf("group name is required")
 		}
+		// 未指定分组的 API Key 按名称找 default, 改名会让它们全部失去归属。
+		if oldName == model.DefaultGroupName && name != oldName {
+			return nil, fmt.Errorf("default group cannot be renamed")
+		}
 		selectFields = append(selectFields, "name")
 		updates.Name = name
 	}
-	if req.Mode != nil {
-		selectFields = append(selectFields, "mode")
-		updates.Mode = *req.Mode
+	if req.Description != nil {
+		selectFields = append(selectFields, "description")
+		updates.Description = strings.TrimSpace(*req.Description)
 	}
 	if req.RelayConfig != nil {
 		config := *req.RelayConfig
@@ -142,17 +170,6 @@ func GroupUpdate(id int, req *model.GroupUpdateRequest, ctx context.Context) (*m
 		if err := tx.Preload("Items").First(&group, id).Error; err != nil {
 			return fmt.Errorf("failed to load updated group: %w", err)
 		}
-		// 当前成员在成员集合定稿后才写入: syncGroupItems 会清空指向已删除成员的当前成员,
-		// 先写会被它覆盖; 归属校验同样只对最终集合成立。
-		if req.ActiveItemID != nil {
-			if *req.ActiveItemID != 0 && !slices.ContainsFunc(group.Items, func(item model.GroupItem) bool { return item.ID == *req.ActiveItemID }) {
-				return fmt.Errorf("group item not found")
-			}
-			if err := tx.Model(&model.Group{}).Where("id = ?", id).Update("active_item_id", *req.ActiveItemID).Error; err != nil {
-				return fmt.Errorf("failed to update active item: %w", err)
-			}
-			group.ActiveItemID = *req.ActiveItemID
-		}
 		return nil
 	})
 	if err != nil {
@@ -169,50 +186,49 @@ func GroupUpdate(id int, req *model.GroupUpdateRequest, ctx context.Context) (*m
 	return &snapshot, nil
 }
 
-// syncGroupItems 按提交的成员集合新增, 重排与删除分组成员。
-// 成员在分组内按渠道授权唯一, 该授权作为匹配依据, 由此已有成员保留其主键:
-// 主键被分组的当前成员和 Relay 的路由状态引用, 换主键会让人工选择与冷却记录失效。
-// 优先级一律按提交顺序重写, 前端只需提交当前排列, 无需自行算出哪些成员的顺序发生了变化。
+// syncGroupItems 按提交的渠道集合新增, 重排与删除分组项。
+// 分组项在分组内按渠道唯一, 以渠道为匹配依据保留已有主键; 优先级一律按提交顺序重写。
 func syncGroupItems(tx *gorm.DB, groupID int, requested []model.GroupItemInput) error {
 	var existing []model.GroupItem
 	if err := tx.Where("group_id = ?", groupID).Find(&existing).Error; err != nil {
 		return fmt.Errorf("failed to load group items: %w", err)
 	}
-	existingByGrant := make(map[int]model.GroupItem, len(existing))
+	existingByChannel := make(map[int]model.GroupItem, len(existing))
 	for _, item := range existing {
-		existingByGrant[item.ChannelGrantID] = item
+		existingByChannel[item.ChannelID] = item
 	}
 
-	for priority, requestedItem := range requested {
-		current, ok := existingByGrant[requestedItem.ChannelGrantID]
+	seen := make(map[int]bool, len(requested))
+	priority := 0
+	for _, requestedItem := range requested {
+		if seen[requestedItem.ChannelID] {
+			continue
+		}
+		seen[requestedItem.ChannelID] = true
+		priority++
+		current, ok := existingByChannel[requestedItem.ChannelID]
 		if !ok {
-			newItem := model.GroupItem{GroupID: groupID, ChannelGrantID: requestedItem.ChannelGrantID, Priority: priority + 1}
+			newItem := model.GroupItem{GroupID: groupID, ChannelID: requestedItem.ChannelID, Priority: priority}
 			if err := tx.Create(&newItem).Error; err != nil {
 				return fmt.Errorf("failed to create group item: %w", err)
 			}
 			continue
 		}
-		if current.Priority != priority+1 {
+		if current.Priority != priority {
 			if err := tx.Model(&model.GroupItem{}).Where("id = ?", current.ID).
-				Update("priority", priority+1).Error; err != nil {
+				Update("priority", priority).Error; err != nil {
 				return fmt.Errorf("failed to update group item: %w", err)
 			}
 		}
-		delete(existingByGrant, requestedItem.ChannelGrantID)
+		delete(existingByChannel, requestedItem.ChannelID)
 	}
 
-	deletedIDs := make([]int, 0, len(existingByGrant))
-	for _, item := range existingByGrant {
+	deletedIDs := make([]int, 0, len(existingByChannel))
+	for _, item := range existingByChannel {
 		deletedIDs = append(deletedIDs, item.ID)
 	}
 	if len(deletedIDs) == 0 {
 		return nil
-	}
-	// 被删掉的成员可能正是当前人工指定的成员, 需一并清空, 否则分组会指向一个已不存在的成员。
-	if err := tx.Model(&model.Group{}).
-		Where("id = ? AND active_item_id IN ?", groupID, deletedIDs).
-		Update("active_item_id", 0).Error; err != nil {
-		return fmt.Errorf("failed to clear active item: %w", err)
 	}
 	if err := tx.Delete(&model.GroupItem{}, deletedIDs).Error; err != nil {
 		return fmt.Errorf("failed to delete group items: %w", err)
@@ -220,11 +236,20 @@ func syncGroupItems(tx *gorm.DB, groupID int, requested []model.GroupItemInput) 
 	return nil
 }
 
-// GroupDel 删除分组及其成员，成员删除不会影响被其他分组引用的渠道授权。
+// GroupDel 删除分组及其分组项; default 分组与仍被 API Key 绑定的分组不允许删除。
 func GroupDel(id int, ctx context.Context) error {
 	group, ok := groupCache.Get(id)
 	if !ok {
 		return fmt.Errorf("group not found")
+	}
+	if group.Name == model.DefaultGroupName {
+		return fmt.Errorf("default group cannot be deleted")
+	}
+	// 删掉被绑定的分组会让这些 Key 全部请求失败, 须先把它们改绑到别的分组。
+	for _, apiKey := range apiKeyCache.GetAll() {
+		if apiKey.GroupID == id {
+			return fmt.Errorf("group is still bound to api key %q", apiKey.Name)
+		}
 	}
 	if err := db.GetDB().WithContext(ctx).Delete(&model.Group{}, id).Error; err != nil {
 		return fmt.Errorf("failed to delete group: %w", err)
@@ -234,9 +259,30 @@ func GroupDel(id int, ctx context.Context) error {
 	return nil
 }
 
+// appendToDefaultGroup 把新建渠道追加到 default 分组末尾, 使新渠道建好即可被未指定分组的 Key 使用。
+// default 分组不存在时跳过: 它由迁移创建且不可删除, 缺失只可能出现在手动改库之后。
+func appendToDefaultGroup(tx *gorm.DB, channelID int) error {
+	var group model.Group
+	err := tx.Where("name = ?", model.DefaultGroupName).First(&group).Error
+	if err == gorm.ErrRecordNotFound {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("failed to load default group: %w", err)
+	}
+	var maxPriority int
+	if err := tx.Model(&model.GroupItem{}).Where("group_id = ?", group.ID).
+		Select("COALESCE(MAX(priority), 0)").Scan(&maxPriority).Error; err != nil {
+		return fmt.Errorf("failed to load default group items: %w", err)
+	}
+	if err := tx.Create(&model.GroupItem{GroupID: group.ID, ChannelID: channelID, Priority: maxPriority + 1}).Error; err != nil {
+		return fmt.Errorf("failed to add channel to default group: %w", err)
+	}
+	return nil
+}
+
 // groupRefreshCache 从数据库刷新完整分组缓存和名称索引。
-// 缓存只存库内行, 成员的名称与可用性在读取时由 groupSnapshot 现算: 它们随渠道与凭据变化,
-// 存进缓存就得在每次渠道改动后跟着刷新一遍。
+// 缓存只存库内行, 分组项的展示字段与模型列表在读取时由 groupSnapshot 现算: 它们随渠道变化。
 func groupRefreshCache(ctx context.Context) error {
 	groups := []model.Group{}
 	if err := db.GetDB().WithContext(ctx).
@@ -254,7 +300,7 @@ func groupRefreshCache(ctx context.Context) error {
 	return nil
 }
 
-// sortGroupItems 按优先级和主键生成稳定的成员顺序。
+// sortGroupItems 按优先级和主键生成稳定的分组项顺序。
 func sortGroupItems(items []model.GroupItem) {
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Priority != items[j].Priority {
@@ -264,32 +310,51 @@ func sortGroupItems(items []model.GroupItem) {
 	})
 }
 
-// groupSnapshot 为成员补齐授权两侧的名称, 所属渠道与可用性。
-// 可用性在此一次定稿: 渠道与凭据均启用且模型, 凭据均存在时可转发, 否则仍列出该成员但标记不可用,
-// 由此界面无需再按渠道列表回查, 也不会出现前后端各判一套的分歧。
+// groupSnapshot 为分组项补齐渠道展示字段, 并算出分组当前可转发的模型。
+// 可转发的口径与选路一致: 渠道启用, 且该模型至少有一份启用凭据的授权。
 func groupSnapshot(group model.Group) model.Group {
-	// 成员恒为数组: 读取侧承诺该字段不为 null, 空分组也要给出空数组。
 	group.Items = append(make([]model.GroupItem, 0, len(group.Items)), group.Items...)
+
+	inGroup := make(map[int]bool, len(group.Items))
+	for _, item := range group.Items {
+		inGroup[item.ChannelID] = true
+	}
+	protocolsByChannel := make(map[int]model.Protocol, len(group.Items))
+	modelCountByChannel := make(map[int]int, len(group.Items))
+	for _, channelModel := range channelModelCache.GetAll() {
+		if inGroup[channelModel.ChannelID] {
+			modelCountByChannel[channelModel.ChannelID]++
+		}
+	}
+	modelSet := make(map[string]struct{})
+	for _, grant := range channelGrantCache.GetAll() {
+		channelModel, ok := channelModelCache.Get(grant.ChannelModelID)
+		if !ok || !inGroup[channelModel.ChannelID] {
+			continue
+		}
+		protocolsByChannel[channelModel.ChannelID] |= grant.Protocols
+		channel, channelOK := channelCache.Get(channelModel.ChannelID)
+		channelKey, keyOK := channelKeyCache.Get(grant.ChannelKeyID)
+		if channelOK && keyOK && channel.Enabled && channelKey.Enabled {
+			modelSet[channelModel.Name] = struct{}{}
+		}
+	}
+
 	for i := range group.Items {
-		grant, ok := channelGrantCache.Get(group.Items[i].ChannelGrantID)
+		channel, ok := channelCache.Get(group.Items[i].ChannelID)
 		if !ok {
 			continue
 		}
-		group.Items[i].Protocols = grant.Protocols
-		channelModel, modelOK := channelModelCache.Get(grant.ChannelModelID)
-		channelKey, keyOK := channelKeyCache.Get(grant.ChannelKeyID)
-		if !modelOK || !keyOK {
-			continue
-		}
-		group.Items[i].ChannelID = channelModel.ChannelID
-		group.Items[i].ModelName = channelModel.Name
-		group.Items[i].KeyName = channelKey.Name
-		channel, channelOK := channelCache.Get(channelModel.ChannelID)
-		if !channelOK {
-			continue
-		}
 		group.Items[i].ChannelName = channel.Name
-		group.Items[i].Available = channel.Enabled && channelKey.Enabled
+		group.Items[i].Enabled = channel.Enabled
+		group.Items[i].Protocols = protocolsByChannel[channel.ID]
+		group.Items[i].ModelCount = modelCountByChannel[channel.ID]
 	}
+
+	group.Models = make([]string, 0, len(modelSet))
+	for name := range modelSet {
+		group.Models = append(group.Models, name)
+	}
+	slices.Sort(group.Models)
 	return group
 }

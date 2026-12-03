@@ -15,10 +15,10 @@ import { IconButton } from '@/components/common/IconButton';
 import { useModelProbe } from './probe';
 import { grantKey, type ChannelFormState } from './state';
 
-// GrantCells 渲染一行右侧固定的四格: chat, response, message 三个协议勾选和一个删除。
+// GrantCells 渲染一行右侧固定的五格: chat, response, message, gemini 四个协议勾选和一个删除。
 // 表头, 模型行, 凭据子行的差别只是这一行覆盖的 (模型 × 凭据) 范围与删除动作, 勾选,
 // 三态和写入是同一套逻辑, 故三级共用此段, 列宽与对齐也因此天然一致。
-// 三个协议列固定, 凭据作为模型的子行, 故列数不随凭据数变化。
+// 四个协议列固定, 凭据作为模型的子行, 故列数不随凭据数变化。
 function GrantCells({ state, setState, models, keyNames, remove, icon: Icon, tip }: {
     state: ChannelFormState;
     setState: (next: ChannelFormState) => void;
@@ -67,6 +67,7 @@ function GrantCells({ state, setState, models, keyNames, remove, icon: Icon, tip
             {cell(Protocol.OpenAIChatCompletion)}
             {cell(Protocol.OpenAIResponse)}
             {cell(Protocol.AnthropicMessage)}
+            {cell(Protocol.GeminiContents)}
             <span className="w-7 flex justify-center">
                 {remove && (
                     <IconButton
@@ -172,7 +173,7 @@ export function FormGrants({ state, setState }: {
             </div>
 
             <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-border overflow-hidden">
-                {/* 展开折叠在最左, 与下面模型行的箭头同侧; 协议标签, 三个批量勾选和清空靠右成组。
+                {/* 展开折叠在最左, 与下面模型行的箭头同侧; 协议标签, 四个批量勾选和清空靠右成组。
                     标签用 ml-auto 顶到右侧, 紧挨复选框, 才能读作这三列的表头。 */}
                 <div className="flex items-center gap-1 px-3 py-2 border-b border-border bg-muted/30 shrink-0">
                     {/* 全部展开与全部折叠共用一个按钮: 已全展开时折叠, 否则展开全部。 */}
@@ -185,7 +186,7 @@ export function FormGrants({ state, setState }: {
                         {allExpanded ? <ChevronsDownUp className="size-3.5" /> : <ChevronsUpDown className="size-3.5" />}
                     </IconButton>
                     <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">
-                        chat / response / message
+                        chat / response / message / gemini
                     </span>
                     {/* 表头覆盖全部模型全部凭据, 故勾选即批量, 删除即清空全部模型及其授权。 */}
                     <GrantCells

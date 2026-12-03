@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,10 +34,6 @@ func init() {
 		AddRoute(
 			router.NewRoute("/stats", http.MethodGet).
 				Handle(listChannelStats),
-		).
-		AddRoute(
-			router.NewRoute("/grants", http.MethodGet).
-				Handle(listChannelGrant),
 		).
 		AddRoute(
 			router.NewRoute("/create", http.MethodPost).
@@ -80,11 +77,6 @@ func getChannelDetail(c *gin.Context) {
 // 不带整份配置: 统计每次转发都在变, 界面按更短的间隔刷新它, 而路径, 代理与凭据明文只在编辑时用得上。
 func listChannelStats(c *gin.Context) {
 	resp.Success(c, op.ChannelStatsList())
-}
-
-// listChannelGrant 返回全部渠道授权候选, 供分组页选取成员。
-func listChannelGrant(c *gin.Context) {
-	resp.Success(c, op.ChannelGrantCandidates())
 }
 
 func createChannel(c *gin.Context) {
@@ -184,11 +176,11 @@ func addChannelModelPrices(modelNames []string, ctx context.Context) error {
 }
 
 // fetchModel 按提交的渠道配置与凭据拉取上游模型列表, 并按过滤表达式筛选后返回。
-// 同时探测 OpenAI 与 Anthropic 两侧, 谁返回了哪些模型, 就给对应协议位打勾: 协议支持由探测结果决定, 无需用户声明。
+// 同时探测 OpenAI, Anthropic 与 Gemini 三侧, 谁返回了哪些模型, 就给对应协议位打勾: 协议支持由探测结果决定, 无需用户声明。
 // OpenAI 侧记为 Responses 而不是 Chat: Chat Completions 已被官方标记弃用, 新渠道应默认走 Responses,
 // 仍需 Chat 的渠道由用户在界面上手动勾选。两侧的 /models 地址与认证形态不同, 故必须分别探测:
 // 单协议上游只有一侧会成功, "哪侧成功" 本身就是协议支持的证据。
-// 只有两侧都失败才算失败; 一侧失败属正常情况, 单协议上游本就只有一侧讲得通, 按成功那侧的结果返回。
+// 只有全部失败才算失败; 部分失败属正常情况, 单协议上游本就只有一侧讲得通, 按成功那侧的结果返回。
 func fetchModel(c *gin.Context) {
 	var request model.ChannelFetchModelRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
@@ -226,10 +218,10 @@ func fetchModel(c *gin.Context) {
 		return
 	}
 
-	var openaiModels, anthropicModels []string
-	var openaiErr, anthropicErr error
+	var openaiModels, anthropicModels, geminiModels []string
+	var openaiErr, anthropicErr, geminiErr error
 	var wg sync.WaitGroup
-	wg.Add(2)
+	wg.Add(3)
 	go func() {
 		defer wg.Done()
 		openaiModels, openaiErr = fetchOpenAIModels(httpClient, ctx, target, request.Key, modelsURL(target.BaseURL, target.OpenAIResponsePath))
@@ -238,11 +230,15 @@ func fetchModel(c *gin.Context) {
 		defer wg.Done()
 		anthropicModels, anthropicErr = fetchAnthropicModels(httpClient, ctx, target, request.Key, modelsURL(target.BaseURL, target.AnthropicMessagePath))
 	}()
+	go func() {
+		defer wg.Done()
+		geminiModels, geminiErr = fetchGeminiModels(httpClient, ctx, target, request.Key)
+	}()
 	wg.Wait()
 
-	if openaiErr != nil && anthropicErr != nil {
+	if openaiErr != nil && anthropicErr != nil && geminiErr != nil {
 		// 上游鉴权失败或地址不通属于调用方配置问题, 按 502 返回并带上上游原文, 便于在界面上直接看到原因。
-		resp.Error(c, http.StatusBadGateway, fmt.Sprintf("openai: %v; anthropic: %v", openaiErr, anthropicErr))
+		resp.Error(c, http.StatusBadGateway, fmt.Sprintf("openai: %v; anthropic: %v; gemini: %v", openaiErr, anthropicErr, geminiErr))
 		return
 	}
 
@@ -286,38 +282,33 @@ func fetchModel(c *gin.Context) {
 		return true, nil
 	}
 
-	// 两侧结果按名称合并成一份有序集合: 同名模型在两侧都出现时, 协议位取并集。
+	// 各侧结果按名称合并成一份有序集合: 同名模型在多侧出现时, 协议位取并集。
 	// 保持首次出现的顺序, 界面上模型的排列才与上游返回的一致;
-	// 先并入 OpenAI 再并入 Anthropic, 顺序写死而不用 map 遍历, 否则界面上的模型排列会随每次刷新变化。
-	protocolsByModel := make(map[string]model.Protocol, len(openaiModels)+len(anthropicModels))
-	order := make([]string, 0, len(openaiModels)+len(anthropicModels))
-	for _, name := range openaiModels {
-		matched, err := matches(name)
-		if err != nil {
-			resp.Error(c, http.StatusBadRequest, err.Error())
-			return
+	// 按 OpenAI, Anthropic, Gemini 的顺序并入, 顺序写死而不用 map 遍历, 否则界面上的模型排列会随每次刷新变化。
+	protocolsByModel := make(map[string]model.Protocol, len(openaiModels)+len(anthropicModels)+len(geminiModels))
+	order := make([]string, 0, len(openaiModels)+len(anthropicModels)+len(geminiModels))
+	for _, side := range []struct {
+		names    []string
+		protocol model.Protocol
+	}{
+		{openaiModels, model.ProtocolOpenAIResponse},
+		{anthropicModels, model.ProtocolAnthropicMessage},
+		{geminiModels, model.ProtocolGeminiContents},
+	} {
+		for _, name := range side.names {
+			matched, err := matches(name)
+			if err != nil {
+				resp.Error(c, http.StatusBadRequest, err.Error())
+				return
+			}
+			if !matched {
+				continue
+			}
+			if _, ok := protocolsByModel[name]; !ok {
+				order = append(order, name)
+			}
+			protocolsByModel[name] |= side.protocol
 		}
-		if !matched {
-			continue
-		}
-		if _, ok := protocolsByModel[name]; !ok {
-			order = append(order, name)
-		}
-		protocolsByModel[name] |= model.ProtocolOpenAIResponse
-	}
-	for _, name := range anthropicModels {
-		matched, err := matches(name)
-		if err != nil {
-			resp.Error(c, http.StatusBadRequest, err.Error())
-			return
-		}
-		if !matched {
-			continue
-		}
-		if _, ok := protocolsByModel[name]; !ok {
-			order = append(order, name)
-		}
-		protocolsByModel[name] |= model.ProtocolAnthropicMessage
 	}
 
 	models := make([]model.ChannelFetchModel, 0, len(order))
@@ -408,6 +399,65 @@ func fetchAnthropicModels(httpClient *http.Client, ctx context.Context, target m
 			break
 		}
 		afterID = result.LastID
+	}
+	return allModels, nil
+}
+
+// geminiModelList 是 Gemini models.list 的响应形状。
+type geminiModelList struct {
+	Models []struct {
+		Name                       string   `json:"name"`                       // 形如 models/gemini-2.5-pro。
+		SupportedGenerationMethods []string `json:"supportedGenerationMethods"` // 模型支持的调用方式。
+	} `json:"models"`
+	NextPageToken string `json:"nextPageToken"` // 下一页游标, 为空表示已到末页。
+}
+
+// refer: https://ai.google.dev/api/models#method:-models.list
+// 只保留支持 generateContent 的模型: 列表里还有嵌入与 AQA 等模型, 它们无法经对话协议转发。
+func fetchGeminiModels(httpClient *http.Client, ctx context.Context, target model.ChannelConfig, key string) ([]string, error) {
+	geminiPath := strings.TrimRight(strings.TrimSpace(target.GeminiPath), "/")
+	if geminiPath == "" {
+		geminiPath = "/v1beta"
+	}
+	url := strings.TrimRight(target.BaseURL, "/") + geminiPath + "/models"
+	var allModels []string
+	var pageToken string
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("X-Goog-Api-Key", key)
+		for _, header := range target.CustomHeader {
+			if header.HeaderKey != "" {
+				req.Header.Set(header.HeaderKey, header.HeaderValue)
+			}
+		}
+		q := req.URL.Query()
+		q.Set("pageSize", "1000")
+		if pageToken != "" {
+			q.Set("pageToken", pageToken)
+		}
+		req.URL.RawQuery = q.Encode()
+
+		response, err := httpClient.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		result, err := decodeModelList[geminiModelList](response)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range result.Models {
+			if len(m.SupportedGenerationMethods) > 0 && !slices.Contains(m.SupportedGenerationMethods, "generateContent") {
+				continue
+			}
+			allModels = append(allModels, strings.TrimPrefix(m.Name, "models/"))
+		}
+		if result.NextPageToken == "" {
+			break
+		}
+		pageToken = result.NextPageToken
 	}
 	return allModels, nil
 }

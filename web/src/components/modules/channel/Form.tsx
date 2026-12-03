@@ -69,7 +69,7 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
     // 后端会拒的四项在此先挡: 名称与地址非空, 路径以 / 开头, 至少一份填了 Key 的凭据, 至少一个模型。
     const canSubmit = state.name.trim() !== ''
         && state.base_url.trim() !== ''
-        && [state.openai_chat_completion_path, state.openai_response_path, state.anthropic_message_path]
+        && [state.openai_chat_completion_path, state.openai_response_path, state.anthropic_message_path, state.gemini_path]
             .every((path) => path === '' || path.startsWith('/'))
         && state.keys.length > 0
         && state.keys.every((k) => k.key.trim() !== '')
@@ -92,6 +92,7 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
             openai_chat_completion_path: preset.openai_chat_completion_path,
             openai_response_path: preset.openai_response_path,
             anthropic_message_path: preset.anthropic_message_path,
+            gemini_path: preset.gemini_path,
         });
         setStep('connection');
     };
@@ -191,6 +192,7 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
                                 ['openai_chat_completion_path', 'OpenAI Chat'],
                                 ['openai_response_path', 'OpenAI Responses'],
                                 ['anthropic_message_path', 'Anthropic'],
+                                ['gemini_path', 'Gemini'],
                             ] as const).map(([field, label]) => (
                                 <div key={field} className="space-y-2">
                                     <Label htmlFor={`${idPrefix}-${field}`}>{label}</Label>

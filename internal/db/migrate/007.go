@@ -23,14 +23,15 @@ func migrateGroupRouting(db *gorm.DB) error {
 	if !db.Migrator().HasTable("groups") {
 		return nil
 	}
+	// 先看待迁移的旧列: 013 重建后的 groups 表既无 retry_interval 也无 mode, 新库与重建后的库都应直接跳过。
+	if !db.Migrator().HasColumn("groups", "retry_interval") {
+		return nil
+	}
 	if !db.Migrator().HasColumn("groups", "relay_config") {
 		return fmt.Errorf("groups.relay_config not found")
 	}
 	if !db.Migrator().HasColumn("groups", "mode") {
 		return fmt.Errorf("groups.mode not found")
-	}
-	if !db.Migrator().HasColumn("groups", "retry_interval") {
-		return nil
 	}
 
 	type legacyGroup struct {
@@ -51,7 +52,7 @@ func migrateGroupRouting(db *gorm.DB) error {
 			return fmt.Errorf("failed to encode relay config for group %d: %w", group.ID, err)
 		}
 		if err := db.Table("groups").Where("id = ?", group.ID).Updates(map[string]interface{}{
-			"mode":         model.GroupModeManual,
+			"mode":         "manual", // 旧分组模式列在 013 随整表丢弃, 此处写字面值以免依赖已删除的常量。
 			"relay_config": string(payload),
 		}).Error; err != nil {
 			return fmt.Errorf("failed to migrate routing config for group %d: %w", group.ID, err)

@@ -21,7 +21,7 @@ var (
 )
 
 // 已定义的全部协议位, 用于校验提交的协议掩码。
-const definedProtocols = model.ProtocolOpenAIChatCompletion | model.ProtocolOpenAIResponse | model.ProtocolAnthropicMessage
+const definedProtocols = model.ProtocolOpenAIChatCompletion | model.ProtocolOpenAIResponse | model.ProtocolAnthropicMessage | model.ProtocolGeminiContents
 
 // ChannelDetailGet 返回指定渠道的完整配置, 供编辑表单读取。
 func ChannelDetailGet(id int) (model.ChannelDetail, error) {
@@ -43,6 +43,13 @@ func ChannelStatsList() []model.ChannelStats {
 			StatsMetrics: channelModel.StatsMetrics,
 		})
 	}
+	// 渠道实际能讲的协议取其全部授权的并集: 协议落在授权上, 渠道自身不单独声明。
+	protocolsByChannel := make(map[int]model.Protocol, channelCache.Len())
+	for _, grant := range channelGrantCache.GetAll() {
+		if channelModel, ok := channelModelCache.Get(grant.ChannelModelID); ok {
+			protocolsByChannel[channelModel.ChannelID] |= grant.Protocols
+		}
+	}
 	stats := make([]model.ChannelStats, 0, channelCache.Len())
 	for _, channel := range channelCache.GetAll() {
 		models := modelsByChannel[channel.ID]
@@ -53,6 +60,7 @@ func ChannelStatsList() []model.ChannelStats {
 			ChannelID:    channel.ID,
 			ChannelName:  channel.Name,
 			Enabled:      channel.Enabled,
+			Protocols:    protocolsByChannel[channel.ID],
 			Models:       models,
 			StatsMetrics: channel.StatsMetrics,
 		})
@@ -73,7 +81,10 @@ func ChannelCreate(detail *model.ChannelDetail, ctx context.Context) (*model.Cha
 		if err := tx.Create(&channel).Error; err != nil {
 			return fmt.Errorf("failed to create channel: %w", err)
 		}
-		return syncChannelChildren(tx, channel.ID, detail)
+		if err := syncChannelChildren(tx, channel.ID, detail); err != nil {
+			return err
+		}
+		return appendToDefaultGroup(tx, channel.ID)
 	}); err != nil {
 		return nil, err
 	}
@@ -82,6 +93,9 @@ func ChannelCreate(detail *model.ChannelDetail, ctx context.Context) (*model.Cha
 	// 凭据, 模型与授权的主键都在事务内分配, 此刻只在库里; 重载子表缓存以让授权候选与转发都能查到。
 	if err := reloadChannelChildren(ctx, channel.ID); err != nil {
 		return nil, err
+	}
+	if err := groupRefreshCache(ctx); err != nil {
+		return nil, fmt.Errorf("failed to refresh groups: %w", err)
 	}
 	created := channelDetail(channel)
 	return &created, nil
@@ -103,7 +117,7 @@ func ChannelUpdate(detail *model.ChannelDetail, ctx context.Context) (*model.Cha
 		// 而统计列由转发累加, 不在提交范围内, 整行覆盖会把它抹回提交时的旧值。
 		if err := tx.Model(&model.Channel{}).Where("id = ?", detail.ID).
 			Select("name", "dialect", "enabled", "base_url",
-				"openai_chat_completion_path", "openai_response_path", "anthropic_message_path",
+				"openai_chat_completion_path", "openai_response_path", "anthropic_message_path", "gemini_path",
 				"proxy", "channel_proxy", "custom_header", "param_override", "match_regex").
 			Updates(&model.Channel{ChannelConfig: detail.ChannelConfig}).Error; err != nil {
 			return fmt.Errorf("failed to update channel: %w", err)
@@ -157,6 +171,14 @@ func normalizeChannelConfig(config model.ChannelConfig) (model.ChannelConfig, er
 	}
 	if config.AnthropicMessagePath, err = normalizedPath(config.AnthropicMessagePath, "/v1/messages"); err != nil {
 		return config, err
+	}
+	if config.GeminiPath, err = normalizedPath(config.GeminiPath, "/v1beta"); err != nil {
+		return config, err
+	}
+	// 转换器在其后拼 /models/{model}:action, 尾部斜杠会拼出双斜杠。
+	config.GeminiPath = strings.TrimRight(config.GeminiPath, "/")
+	if config.GeminiPath == "" {
+		config.GeminiPath = "/v1beta"
 	}
 	if config.CustomHeader == nil {
 		config.CustomHeader = []model.CustomHeader{}
@@ -231,18 +253,8 @@ func ChannelDel(id int, ctx context.Context) error {
 		return fmt.Errorf("channel not found")
 	}
 	grantIDs := channelGrantIDs(id)
-	if err := db.GetDB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if len(grantIDs) > 0 {
-			if err := clearActiveItems(tx, grantIDs); err != nil {
-				return err
-			}
-		}
-		if err := tx.Delete(&model.Channel{}, id).Error; err != nil {
-			return fmt.Errorf("failed to delete channel: %w", err)
-		}
-		return nil
-	}); err != nil {
-		return err
+	if err := db.GetDB().WithContext(ctx).Delete(&model.Channel{}, id).Error; err != nil {
+		return fmt.Errorf("failed to delete channel: %w", err)
 	}
 
 	channelStatsNeedUpdateLock.Lock()
@@ -307,44 +319,6 @@ func ChannelGrantGet(id int) (model.ChannelGrant, error) {
 	grant.ChannelModel = &channelModel
 	grant.ChannelKey = &channelKey
 	return grant, nil
-}
-
-// ChannelGrantCandidates 返回全部渠道授权及其展示字段, 供分组页选取成员。
-// 可用性与 GroupList 补齐成员时同一口径: 渠道与凭据均启用即可用, 由此候选与已选成员不会各判一套。
-// 两侧任一缺失的授权直接跳过: 它无法转发, 也无从展示名称。
-func ChannelGrantCandidates() []model.ChannelGrantCandidate {
-	candidates := make([]model.ChannelGrantCandidate, 0, channelGrantCache.Len())
-	for _, grant := range channelGrantCache.GetAll() {
-		channelModel, modelOK := channelModelCache.Get(grant.ChannelModelID)
-		channelKey, keyOK := channelKeyCache.Get(grant.ChannelKeyID)
-		if !modelOK || !keyOK {
-			continue
-		}
-		channel, channelOK := channelCache.Get(channelModel.ChannelID)
-		if !channelOK {
-			continue
-		}
-		candidates = append(candidates, model.ChannelGrantCandidate{
-			ID:          grant.ID,
-			ChannelID:   channel.ID,
-			ChannelName: channel.Name,
-			ModelName:   channelModel.Name,
-			KeyName:     channelKey.Name,
-			Protocols:   grant.Protocols,
-			Available:   channel.Enabled && channelKey.Enabled,
-		})
-	}
-	// 按渠道, 模型, 凭据三级定序: 分组页按这三级组织候选且不提供排序开关, 顺序须由此处定稿。
-	sort.Slice(candidates, func(i, j int) bool {
-		if candidates[i].ChannelID != candidates[j].ChannelID {
-			return candidates[i].ChannelID < candidates[j].ChannelID
-		}
-		if candidates[i].ModelName != candidates[j].ModelName {
-			return candidates[i].ModelName < candidates[j].ModelName
-		}
-		return candidates[i].KeyName < candidates[j].KeyName
-	})
-	return candidates
 }
 
 // channelRefreshCache 从数据库刷新渠道, 凭据, 模型与渠道授权缓存。
@@ -549,9 +523,6 @@ func syncChannelKeys(tx *gorm.DB, channelID int, requested []model.ChannelKeyCon
 	if len(deletedKeyIDs) == 0 {
 		return nil
 	}
-	if err := clearActiveItems(tx, grantsOf(tx, "channel_key_id", deletedKeyIDs)); err != nil {
-		return err
-	}
 	if err := tx.Delete(&model.ChannelKey{}, deletedKeyIDs).Error; err != nil {
 		return fmt.Errorf("failed to delete channel keys: %w", err)
 	}
@@ -584,9 +555,6 @@ func syncChannelModels(tx *gorm.DB, channelID int, requested []string) error {
 	}
 	if len(deletedModelIDs) == 0 {
 		return nil
-	}
-	if err := clearActiveItems(tx, grantsOf(tx, "channel_model_id", deletedModelIDs)); err != nil {
-		return err
 	}
 	if err := tx.Delete(&model.ChannelModel{}, deletedModelIDs).Error; err != nil {
 		return fmt.Errorf("failed to delete channel models: %w", err)
@@ -672,9 +640,6 @@ func syncChannelGrants(tx *gorm.DB, channelID int, requested []model.ChannelGran
 	if len(deletedGrantIDs) == 0 {
 		return nil
 	}
-	if err := clearActiveItems(tx, deletedGrantIDs); err != nil {
-		return err
-	}
 	if err := tx.Delete(&model.ChannelGrant{}, deletedGrantIDs).Error; err != nil {
 		return fmt.Errorf("failed to delete channel grants: %w", err)
 	}
@@ -692,21 +657,4 @@ func normalizedPath(value, fallback string) (string, error) {
 		return value, fmt.Errorf("channel path %q must start with /", value)
 	}
 	return value, nil
-}
-
-// clearActiveItems 清理引用待删除授权的分组当前项。
-// grants 既可以是授权主键切片, 也可以是筛选授权主键的子查询, 由调用方按删除的是授权, 模型还是凭据给出。
-func clearActiveItems(tx *gorm.DB, grants any) error {
-	itemIDs := tx.Model(&model.GroupItem{}).Select("id").Where("channel_grant_id IN (?)", grants)
-	if err := tx.Model(&model.Group{}).
-		Where("active_item_id IN (?)", itemIDs).
-		Update("active_item_id", 0).Error; err != nil {
-		return fmt.Errorf("failed to clear active items: %w", err)
-	}
-	return nil
-}
-
-// grantsOf 返回筛选指定列命中某组主键的授权主键子查询, 供 clearActiveItems 级联定位。
-func grantsOf(tx *gorm.DB, column string, ids []int) *gorm.DB {
-	return tx.Model(&model.ChannelGrant{}).Select("id").Where(column+" IN ?", ids)
 }

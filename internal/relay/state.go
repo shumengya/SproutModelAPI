@@ -32,10 +32,10 @@ type RequestState struct {
 	FirstTokenDuration time.Duration  `json:"first_token_duration"` // 流式正确响应轮次开始到首字节提交的耗时, 非流式响应为零。
 	StreamDuration     time.Duration  `json:"stream_duration"`      // 流式响应从首字节提交到响应结束的耗时, 非流式响应为零。
 	ResponseDuration   time.Duration  `json:"response_duration"`    // 非流式正确响应轮次开始到完整响应提交的耗时, 流式响应为零。
-	Model           string         `json:"model"`            // 客户端请求的模型名称, 即分组名称。
+	Model           string         `json:"model"`            // 客户端请求的模型名称。
 	ReasoningEffort string         `json:"reasoning_effort"` // 客户端请求的思考等级, 未指定时为空。
 	Protocol        model.Protocol `json:"protocol"`        // 客户端请求使用的协议, 由入站格式定出, 单个协议位而非掩码组合。
-	GroupID         int            `json:"group_id"`        // 承载本请求的分组 ID, 供界面按主键直接定位分组而不必按名称回查。
+	GroupID         int            `json:"group_id"`        // API Key 所属的分组 ID, 界面据此与模型名一起查本请求的候选与路由状态。
 	APIKeyName      string         `json:"api_key_name"`    // 发起请求时的 API Key 名称。
 	Usage           llm.Usage      `json:"usage"`           // 请求结束时写入的展示用量。
 	Cost            float64        `json:"cost"`            // 请求结束时写入的累计费用。

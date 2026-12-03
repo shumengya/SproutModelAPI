@@ -20,13 +20,13 @@ export function CreateDialogContent() {
                     submittingText={t('create.submitting')}
                     isSubmitting={createGroup.isPending}
                     onCancel={() => setIsOpen(false)}
-                    onSubmit={({ name, mode, relay_config, members }) => {
+                    onSubmit={({ name, description, relay_config, members }) => {
                         createGroup.mutate(
                             {
                                 name,
-                                mode,
+                                description,
                                 relay_config,
-                                items: members.map((member) => ({ channel_grant_id: member.channel_grant_id })),
+                                items: members.map((member) => ({ channel_id: member.channel_id })),
                             },
                             {
                                 onSuccess: () => setIsOpen(false),

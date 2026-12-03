@@ -1,7 +1,7 @@
 import { memo, useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Trash2, X, Pencil } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { type Group, type GroupUpdateRequest, useDeleteGroup, useUpdateGroup } from '@/api/group';
+import { DEFAULT_GROUP_NAME, type Group, type GroupUpdateRequest, useDeleteGroup, useUpdateGroup } from '@/api/group';
 import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { CopyIconButton } from '@/components/common/CopyButton';
@@ -35,7 +35,7 @@ function EditDialogContent({ group, displayMembers, isSubmitting, onSubmit }: Ed
                 key={`edit-group-${group.id}`}
                 initial={{
                     name: group.name,
-                    mode: group.mode,
+                    description: group.description,
                     relay_config: group.relay_config,
                     members: displayMembers,
                 }}
@@ -52,26 +52,23 @@ function EditDialogContent({ group, displayMembers, isSubmitting, onSubmit }: Ed
 export const GroupCard = memo(function GroupCard({ group, now }: { group: Group; now: number }) {
     const t = useTranslations('group');
     const updateGroup = useUpdateGroup();
-    const activateItem = useUpdateGroup(); // 与配置提交分开持有: 共用一个实例会让点选成员点亮编辑弹窗的提交态。
     const deleteGroup = useDeleteGroup();
+    const isDefault = group.name === DEFAULT_GROUP_NAME;
 
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [members, setMembers] = useState<SelectedMember[]>([]);
     const isDragging = useRef(false);
 
-    // 成员的名称, 所属渠道与可用性由后端随分组给出, 此处只做展示形状的转换。
-    // 不可用的成员同样列出: 否则用户看不到它的存在也就无法移除。
+    // 渠道名称, 启停与协议由后端随分组给出, 此处只做展示形状的转换。
+    // 禁用的渠道同样列出: 否则用户看不到它的存在也就无法移除。
     const displayMembers = useMemo((): SelectedMember[] =>
         (group.items || []).map((item) => ({
-            id: String(item.channel_grant_id),
-            channel_grant_id: item.channel_grant_id,
-            name: item.model_name,
-            enabled: item.available,
+            id: String(item.channel_id),
             channel_id: item.channel_id,
             channel_name: item.channel_name,
-            key_name: item.key_name,
+            enabled: item.enabled,
             protocols: item.protocols,
-            item_id: item.id,
+            model_count: item.model_count,
         })),
         [group.items]
     );
@@ -89,7 +86,7 @@ export const GroupCard = memo(function GroupCard({ group, now }: { group: Group;
     // 成员为整体替换, 拖拽与移除都直接提交当前排列, 优先级由提交顺序决定。
     const submitMembers = useCallback((next: SelectedMember[]) => {
         updateGroup.mutate(
-            { id: group.id, items: next.map((m) => ({ channel_grant_id: m.channel_grant_id })) },
+            { id: group.id, items: next.map((m) => ({ channel_id: m.channel_id })) },
             { onSuccess, onError },
         );
     }, [group.id, updateGroup, onSuccess, onError]);
@@ -98,20 +95,11 @@ export const GroupCard = memo(function GroupCard({ group, now }: { group: Group;
         submitMembers(members.filter((m) => m.id !== id));
     }, [members, submitMembers]);
 
-    // 点击当前成员即取消选择, 提交 0。
-    const handleActivate = useCallback((itemId: number) => {
-        if (group.mode !== 'manual' || activateItem.isPending) return;
-        activateItem.mutate(
-            { id: group.id, active_item_id: itemId === group.runtime.current_item_id ? 0 : itemId },
-            { onSuccess, onError },
-        );
-    }, [activateItem, group.id, group.mode, group.runtime.current_item_id, onError, onSuccess]);
-
     const handleSubmitEdit = useCallback((values: GroupEditorValues, onDone?: () => void) => {
         const payload: GroupUpdateRequest & { id: number } = { id: group.id };
 
         if (values.name !== group.name) payload.name = values.name;
-        if (values.mode !== group.mode) payload.mode = values.mode;
+        if (values.description !== group.description) payload.description = values.description;
         if (
             values.relay_config.member_max_attempts !== group.relay_config.member_max_attempts ||
             values.relay_config.member_retry_interval_seconds !== group.relay_config.member_retry_interval_seconds ||
@@ -120,11 +108,11 @@ export const GroupCard = memo(function GroupCard({ group, now }: { group: Group;
             values.relay_config.member_cooldown_seconds !== group.relay_config.member_cooldown_seconds ||
             values.relay_config.member_affinity_seconds !== group.relay_config.member_affinity_seconds
         ) payload.relay_config = values.relay_config;
-        // 成员集合与顺序有任一处不同就整体提交; 后端按授权主键匹配, 已有成员保留其主键与统计。
-        const nextGrantIDs = values.members.map((m) => m.channel_grant_id);
-        const currentGrantIDs = (group.items || []).map((item) => item.channel_grant_id);
-        if (nextGrantIDs.length !== currentGrantIDs.length || nextGrantIDs.some((id, i) => id !== currentGrantIDs[i])) {
-            payload.items = nextGrantIDs.map((channel_grant_id) => ({ channel_grant_id }));
+        // 渠道集合与顺序有任一处不同就整体提交; 后端按渠道匹配, 已有分组项保留其主键。
+        const nextChannelIDs = values.members.map((m) => m.channel_id);
+        const currentChannelIDs = (group.items || []).map((item) => item.channel_id);
+        if (nextChannelIDs.length !== currentChannelIDs.length || nextChannelIDs.some((id, i) => id !== currentChannelIDs[i])) {
+            payload.items = nextChannelIDs.map((channel_id) => ({ channel_id }));
         }
 
         if (Object.keys(payload).length === 1) {
@@ -139,7 +127,7 @@ export const GroupCard = memo(function GroupCard({ group, now }: { group: Group;
             },
             onError,
         });
-    }, [group.id, group.items, group.mode, group.name, group.relay_config, onSuccess, onError, updateGroup]);
+    }, [group.id, group.items, group.description, group.name, group.relay_config, onSuccess, onError, updateGroup]);
 
     return (
         <article className="flex flex-col rounded-3xl border border-border bg-card text-card-foreground p-4">
@@ -153,6 +141,11 @@ export const GroupCard = memo(function GroupCard({ group, now }: { group: Group;
                             {group.name}
                         </TooltipContent>
                     </Tooltip>
+                    {/* 模型数即本分组 Key 调 /v1/models 能看到的数量, 最能说明分组开放了多少。 */}
+                    <p className="truncate text-xs text-muted-foreground">
+                        {group.description ? `${group.description} · ` : ''}
+                        {t('card.summary', { channels: group.items.length, models: group.models.length })}
+                    </p>
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
@@ -187,8 +180,9 @@ export const GroupCard = memo(function GroupCard({ group, now }: { group: Group;
                             checkIconClassName="size-4 text-primary"
                         />
                     </IconButton>
-                    {/* asChild 保留 motion.button: 它与确认态共享 layoutId, 换成普通按钮会丢掉形变动画。 */}
-                    {!confirmDelete && (
+                    {/* asChild 保留 motion.button: 它与确认态共享 layoutId, 换成普通按钮会丢掉形变动画。
+                        default 分组由后端禁止删除, 未指定分组的 Key 都归它。 */}
+                    {!confirmDelete && !isDefault && (
                         <IconButton asChild className="size-7 hover:text-destructive">
                             <motion.button layoutId={`delete-btn-group-${group.id}`} type="button" onClick={() => setConfirmDelete(true)}>
                                 <Trash2 className="size-4" />
@@ -203,7 +197,7 @@ export const GroupCard = memo(function GroupCard({ group, now }: { group: Group;
                             <button type="button" onClick={() => setConfirmDelete(false)} className="flex h-7 w-7 items-center justify-center rounded-lg bg-destructive-foreground/20 text-destructive-foreground transition-all hover:bg-destructive-foreground/30 active:scale-95">
                                 <X className="size-4" />
                             </button>
-                            <button type="button" onClick={() => deleteGroup.mutate(group.id, { onSuccess: () => toast.success(t('toast.deleted')) })} disabled={deleteGroup.isPending} className="flex-1 h-7 flex items-center justify-center gap-2 rounded-lg bg-destructive-foreground text-destructive text-sm font-semibold transition-all hover:bg-destructive-foreground/90 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed">
+                            <button type="button" onClick={() => deleteGroup.mutate(group.id, { onSuccess: () => toast.success(t('toast.deleted')), onError: (error) => { setConfirmDelete(false); toast.error(t('toast.deleteFailed'), { description: error.message }); } })} disabled={deleteGroup.isPending} className="flex-1 h-7 flex items-center justify-center gap-2 rounded-lg bg-destructive-foreground text-destructive text-sm font-semibold transition-all hover:bg-destructive-foreground/90 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed">
                                 <Trash2 className="size-3.5" />
                                 {t('detail.actions.confirmDelete')}
                             </button>
@@ -217,9 +211,7 @@ export const GroupCard = memo(function GroupCard({ group, now }: { group: Group;
                     members={members}
                     onReorder={setMembers}
                     onRemove={handleRemoveMember}
-                    onActivate={group.mode === 'manual' ? handleActivate : undefined}
-                    activeItemId={group.runtime.current_item_id}
-                    group={group}
+                    runtime={group.runtime}
                     now={now}
                     onDragStart={handleDragStart}
                     onDrop={submitMembers}

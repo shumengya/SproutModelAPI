@@ -9,7 +9,16 @@ export const Protocol = {
     OpenAIChatCompletion: 1 << 1,
     OpenAIResponse: 1 << 2,
     AnthropicMessage: 1 << 3,
+    GeminiContents: 1 << 4,
 } as const;
+
+// PROTOCOL_LABELS 是各协议位的界面短名, 渠道卡片、授权矩阵、分组与日志共用同一套词。
+export const PROTOCOL_LABELS: { bit: number; label: string }[] = [
+    { bit: Protocol.OpenAIChatCompletion, label: 'Chat' },
+    { bit: Protocol.OpenAIResponse, label: 'Response' },
+    { bit: Protocol.AnthropicMessage, label: 'Message' },
+    { bit: Protocol.GeminiContents, label: 'Gemini' },
+];
 
 // Dialect 是上游在标准协议之上的方言，决定出站转换器的厂商特化配置。
 // 地址与路径不属于方言范畴，由前端按服务商预填到渠道字段上。
@@ -37,19 +46,6 @@ export type ChannelGrant = {
     protocols: number; // Protocol 位掩码。
 };
 
-// ChannelGrantCandidate 是分组页可选取的一条授权，字段与 GroupItem 的展示字段一一对应。
-// 分组页由此不必拉整份渠道列表：那里带着统计、路径、代理与凭据明文，与选取成员无关。
-// available 与分组成员同一口径，均由后端定稿，前后端不会各判一套。
-export type ChannelGrantCandidate = {
-    id: number; // 授权主键，分组成员按它引用。
-    channel_id: number;
-    channel_name: string;
-    model_name: string;
-    key_name: string;
-    protocols: number; // Protocol 位掩码。
-    available: boolean;
-};
-
 /**
  * 渠道完整配置（与后端 model.ChannelDetail 对齐）
  * 读写同构：编辑表单读到什么形状就提交什么形状，故创建与更新共用此类型，无需另建提交类型。
@@ -65,6 +61,7 @@ export type ChannelDetail = {
     openai_chat_completion_path: string;
     openai_response_path: string;
     anthropic_message_path: string;
+    gemini_path: string; // Gemini 版本前缀，如 /v1beta；后端在其后拼 /models/{model}:generateContent。
     keys: ChannelKey[];
     models: string[]; // 上游模型名称；模型除名称外没有界面用得上的字段。
     grants: ChannelGrant[];
@@ -88,6 +85,7 @@ export type ChannelStats = StatsMetrics & {
     channel_id: number;
     channel_name: string;
     enabled: boolean;
+    protocols: number; // 渠道全部授权的协议并集，即该渠道实际能讲的协议。
     models: ChannelModelStats[];
 };
 
@@ -105,6 +103,7 @@ export type ChannelStatsFormatted = {
     channel_id: number;
     channel_name: string;
     enabled: boolean;
+    protocols: number;
     models: ChannelModelStatsFormatted[];
     formatted: StatsMetricsFormatted;
 };
@@ -113,7 +112,7 @@ export type ChannelStatsFormatted = {
 // 渠道尚未保存时也可试拉，故随请求携带整份渠道配置：探测用的地址、协议路径、代理、Header 与过滤表达式
 // 必须和保存后生效的完全一致，直接给编辑态即可，探测用不上的字段后端忽略。
 // 名称可为空：探测常发生在渠道尚未命名时，后端只要求地址非空。
-// 不带协议：后端一次同时探 OpenAI 与 Anthropic 两侧，协议支持由各侧响应决定。
+// 不带协议：后端一次同时探 OpenAI、Anthropic 与 Gemini 三侧，协议支持由各侧响应决定。
 type FetchModelRequest = {
     channel: Omit<ChannelDetail, 'id' | 'keys' | 'models' | 'grants'>;
     key: string;
@@ -126,18 +125,6 @@ export type FetchModel = {
     protocols: number; // Protocol 位掩码。
 };
 
-// channelGrantListQueryOptions 供分组页查询可选授权。
-// 与渠道列表分开: 选取成员只需名称与可用性, 拉整份渠道会连带路径, 代理与凭据明文。
-export const channelGrantListQueryOptions = queryOptions({
-    queryKey: ['channels', 'grants'],
-    queryFn: () => apiRequest<ChannelGrantCandidate[]>('/api/v1/channel/grants'),
-});
-
-// useChannelGrantList 获取分组页可选的全部渠道授权。
-export function useChannelGrantList(enabled = true) {
-    return useQuery({ ...channelGrantListQueryOptions, enabled, refetchOnMount: 'always' });
-}
-
 // channelStatsFormattedQueryOptions 统一渠道统计查询, 格式化和刷新策略。
 // 与配置分开刷新: 统计每次转发都在变, 配置只在人工改动后由 mutation 失效。
 const channelStatsFormattedQueryOptions = queryOptions({
@@ -146,6 +133,7 @@ const channelStatsFormattedQueryOptions = queryOptions({
         channel_id: item.channel_id,
         channel_name: item.channel_name,
         enabled: item.enabled,
+        protocols: item.protocols,
         models: item.models.map((channelModel) => ({
             model_id: channelModel.model_id,
             model_name: channelModel.model_name,
@@ -204,6 +192,8 @@ export function useCreateChannel() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['channels'] });
             queryClient.invalidateQueries({ queryKey: modelListQueryOptions.queryKey });
+            // 新渠道会被后端追加进 default 分组。
+            queryClient.invalidateQueries({ queryKey: groupListQueryOptions.queryKey });
         },
     });
 }
@@ -271,7 +261,7 @@ export function useEnableChannel() {
             apiRequest<null>('/api/v1/channel/enable', { method: 'POST', body: data }),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['channels'] });
-            // 渠道启停会改变其授权在分组内的可用性，成员列表要跟着刷新。
+            // 渠道启停会改变分组内的可用模型与渠道状态，分组列表要跟着刷新。
             queryClient.invalidateQueries({ queryKey: groupListQueryOptions.queryKey });
         },
     });

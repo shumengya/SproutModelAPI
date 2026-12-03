@@ -137,14 +137,7 @@ func importDB(c *gin.Context) {
 		seenLLMNames[dump.LLMInfos[i].Name] = struct{}{}
 	}
 	for i := range dump.Groups {
-		if dump.Groups[i].Mode == "" {
-			dump.Groups[i].Mode = model.GroupModeManual
-		}
 		model.NormalizeGroupRelayConfig(&dump.Groups[i].RelayConfig)
-		if dump.Groups[i].Mode != model.GroupModeManual && dump.Groups[i].Mode != model.GroupModeFailover {
-			resp.Error(c, http.StatusBadRequest, "invalid group relay mode")
-			return
-		}
 	}
 
 	result, err := op.DBImportIncremental(c.Request.Context(), &dump)

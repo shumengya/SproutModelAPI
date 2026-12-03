@@ -24,4 +24,11 @@ func init() {
 			router.NewRoute("/messages", http.MethodPost).
 				Handle(relay.Forward(llm.APIFormatAnthropicMessage)),
 		)
+	// Gemini 原生入口: 模型与动作在路径末段 {model}:generateContent / {model}:streamGenerateContent 上。
+	router.NewGroupRouter("/v1beta").
+		Use(middleware.APIKeyAuth()).
+		AddRoute(
+			router.NewRoute("/models/:action", http.MethodPost).
+				Handle(relay.Forward(llm.APIFormatGeminiContents)),
+		)
 }

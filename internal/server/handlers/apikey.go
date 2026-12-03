@@ -12,7 +12,6 @@ import (
 	"github.com/bestruirui/octopus/internal/server/resp"
 	"github.com/bestruirui/octopus/internal/server/router"
 	"github.com/gin-gonic/gin"
-	"github.com/samber/lo"
 )
 
 func init() {
@@ -56,6 +55,10 @@ func createAPIKey(c *gin.Context) {
 	if strings.TrimSpace(req.APIKey) == "" {
 		req.APIKey = auth.GenerateAPIKey()
 	}
+	if _, err := op.GroupOfAPIKey(req.GroupID); err != nil {
+		resp.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
 	if err := op.APIKeyCreate(&req, c.Request.Context()); err != nil {
 		resp.Error(c, http.StatusInternalServerError, err.Error())
 		return
@@ -76,6 +79,10 @@ func updateAPIKey(c *gin.Context) {
 	var req model.APIKey
 	if err := c.ShouldBindJSON(&req); err != nil {
 		resp.Error(c, http.StatusBadRequest, resp.ErrInvalidJSON)
+		return
+	}
+	if _, err := op.GroupOfAPIKey(req.GroupID); err != nil {
+		resp.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	if err := op.APIKeyUpdate(&req, c.Request.Context()); err != nil {
@@ -107,13 +114,7 @@ func getStatsAPIKeyById(c *gin.Context) {
 		resp.Error(c, http.StatusInternalServerError, err.Error())
 		return
 	}
-	models := op.GroupListModel()
-	if len(info.SupportedModels) > 0 {
-		models = lo.Filter(models, func(m string, _ int) bool {
-			return lo.Contains(info.SupportedModels, m)
-		})
-	}
-	info.SupportedModels = models
+	info.SupportedModels = apiKeyModels(info.GroupID, info.SupportedModels)
 	resp.Success(c, map[string]any{
 		"stats": stats,
 		"info":  info,

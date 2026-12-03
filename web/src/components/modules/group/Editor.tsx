@@ -1,45 +1,43 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
-import { Check, ChevronDownIcon, HelpCircle, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { Check, HelpCircle, Plus, Search, Trash2 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
-import * as AccordionPrimitive from '@radix-ui/react-accordion';
-import { Protocol, useChannelGrantList } from '@/api/channel';
+import { useChannelStats } from '@/api/channel';
 import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Accordion, AccordionContent, AccordionItem } from '@/components/ui/accordion';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { ProtocolBadges } from '@/components/common/ProtocolBadges';
 import { cn } from '@/lib/utils';
-import { getModelIcon } from '@/lib/model-icons';
-import type { GroupMode, GroupRelayConfig } from '@/api/group';
+import { DEFAULT_GROUP_NAME, type GroupRelayConfig } from '@/api/group';
 import type { SelectedMember } from './ItemList';
 import { MemberList } from './ItemList';
-import { matchesGroupName, memberKey, normalizeKey } from './utils';
 
 export type GroupEditorValues = {
     name: string;
-    mode: GroupMode;
+    description: string;
     relay_config: GroupRelayConfig;
     members: SelectedMember[];
 };
 
-// defaultRelayConfig 提供创建分组时的前端初始配置。
+// defaultRelayConfig 提供创建分组时的前端初始配置，与后端 DefaultGroupRelayConfig 一致。
 const defaultRelayConfig: GroupRelayConfig = {
     member_max_attempts: 2,
-    member_retry_interval_seconds: 1,
+    member_retry_interval_seconds: 3,
     member_non_stream_response_timeout_seconds: 120,
     member_stream_first_event_timeout_seconds: 30,
     member_cooldown_seconds: 60,
-    member_affinity_seconds: 0,
+    member_affinity_seconds: 300,
 };
 
-// PROTOCOL_TAGS 是凭据行上的协议标识。
-// 此处写全称: 凭据行只有名称一列, 横向有余量; 渠道表单的授权矩阵是三列复选框, 列宽紧张才用缩写。
-const PROTOCOL_TAGS = [
-    { bit: Protocol.OpenAIChatCompletion, label: 'Chat' },
-    { bit: Protocol.OpenAIResponse, label: 'Response' },
-    { bit: Protocol.AnthropicMessage, label: 'Message' },
+// RELAY_FIELDS 是路由策略页的数值字段；min 与后端 binding 约束一致，亲和时间允许 0 表示不保持。
+const RELAY_FIELDS: { field: keyof GroupRelayConfig; label: string; min: number }[] = [
+    { field: 'member_max_attempts', label: 'retryCount', min: 1 },
+    { field: 'member_retry_interval_seconds', label: 'retryInterval', min: 1 },
+    { field: 'member_non_stream_response_timeout_seconds', label: 'nonStreamTimeout', min: 1 },
+    { field: 'member_stream_first_event_timeout_seconds', label: 'streamTimeout', min: 1 },
+    { field: 'member_cooldown_seconds', label: 'cooldown', min: 1 },
+    { field: 'member_affinity_seconds', label: 'affinity', min: 0 },
 ];
 
 // FieldHelp 渲染配置字段的简短帮助提示。
@@ -56,64 +54,26 @@ function FieldHelp({ text }: { text: string }) {
     );
 }
 
-function ModelPickerSection({
-    grantMembers,
+// ChannelPickerSection 列出全部渠道供加入分组；已加入的渠道置灰不可再点。
+function ChannelPickerSection({
+    channels,
     selectedMembers,
     onAdd,
-    onAutoAdd,
-    autoAddDisabled,
+    onAddAll,
 }: {
-    grantMembers: SelectedMember[];
+    channels: SelectedMember[];
     selectedMembers: SelectedMember[];
     onAdd: (channel: SelectedMember) => void;
-    onAutoAdd: () => void;
-    autoAddDisabled: boolean;
+    onAddAll: () => void;
 }) {
     const t = useTranslations('group');
     const [searchKeyword, setSearchKeyword] = useState('');
-
-    const selectedKeys = useMemo(() => new Set(selectedMembers.map(memberKey)), [selectedMembers]);
+    const selectedIds = useMemo(() => new Set(selectedMembers.map((m) => m.id)), [selectedMembers]);
     const normalizedSearch = searchKeyword.trim().toLowerCase();
-
-    // 候选按渠道 -> 模型 -> 凭据三级组织: 一个模型可有多份凭据, 各自是独立授权, 需再展开一级才能分别选取。
-    // 三级顺序沿用后端给出的候选顺序: Map 保留插入顺序, 后端已按渠道, 模型, 凭据排好, 此处无需再排。
-    const channels = useMemo(() => {
-        const byChannel = new Map<number, {
-            id: number;
-            name: string;
-            models: Map<string, SelectedMember[]>;
-        }>();
-        grantMembers.forEach((mc) => {
-            let channel = byChannel.get(mc.channel_id);
-            if (!channel) {
-                channel = { id: mc.channel_id, name: mc.channel_name, models: new Map() };
-                byChannel.set(mc.channel_id, channel);
-            }
-            const grants = channel.models.get(mc.name);
-            if (grants) grants.push(mc);
-            else channel.models.set(mc.name, [mc]);
-        });
-
-        return Array.from(byChannel.values()).map((channel) => ({
-            id: channel.id,
-            name: channel.name,
-            models: Array.from(channel.models, ([name, grants]) => ({ name, grants })),
-        }));
-    }, [grantMembers]);
-
-    const filteredChannels = useMemo(() => {
-        if (!normalizedSearch) return channels;
-        return channels.reduce<typeof channels>((acc, channel) => {
-            if (channel.name.toLowerCase().includes(normalizedSearch)) {
-                acc.push(channel);
-                return acc;
-            }
-
-            const models = channel.models.filter((model) => model.name.toLowerCase().includes(normalizedSearch));
-            if (models.length > 0) acc.push({ ...channel, models });
-            return acc;
-        }, []);
-    }, [channels, normalizedSearch]);
+    const visible = normalizedSearch
+        ? channels.filter((channel) => channel.channel_name.toLowerCase().includes(normalizedSearch))
+        : channels;
+    const allSelected = channels.every((channel) => selectedIds.has(channel.id));
 
     return (
         <div className="rounded-xl border border-border/50 bg-muted/30 flex flex-col min-h-0">
@@ -134,115 +94,62 @@ function ModelPickerSection({
 
                 <button
                     type="button"
-                    onClick={onAutoAdd}
+                    onClick={onAddAll}
+                    disabled={allSelected}
                     className={cn(
                         'justify-self-end shrink-0 flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium transition-colors',
-                        autoAddDisabled
+                        allSelected
                             ? 'text-muted-foreground/50 cursor-not-allowed'
                             : 'hover:bg-muted text-muted-foreground hover:text-foreground'
                     )}
-                    disabled={autoAddDisabled}
                 >
-                    <Sparkles className="size-3.5" />
-                    <span>{t('form.autoAdd')}</span>
+                    <Plus className="size-3.5" />
+                    <span>{t('form.addAll')}</span>
                 </button>
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto p-2">
-                <Accordion type="multiple" className="w-full space-y-2">
-                    {filteredChannels.map((channel) => {
-                        // 计数按授权算而非按模型: 展开后每份凭据都是一个可选项。
-                        const grants = channel.models.flatMap((model) => model.grants);
-                        const total = grants.length;
-                        const selectedCount = grants.reduce(
-                            (acc, m) => acc + (selectedKeys.has(memberKey(m)) ? 1 : 0),
-                            0
-                        );
-                        const available = total - selectedCount;
-
-                        return (
-                            <AccordionItem key={channel.id} value={`channel-${channel.id}`}>
-                                <AccordionPrimitive.Header className="rounded-lg bg-muted sticky top-0 z-10 flex px-2 overflow-hidden">
-                                    <AccordionPrimitive.Trigger className="flex flex-1 min-w-0 items-center gap-4 py-4 text-left text-sm transition-all outline-none focus-visible:ring-[3px] disabled:pointer-events-none disabled:opacity-50 [&[data-state=open]>svg]:rotate-180">
-                                        <span className="truncate">{channel.name}</span>
-                                        <span className="text-xs text-muted-foreground shrink-0">
-                                            {available}/{total}
+                {visible.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-muted-foreground">{t('form.noChannels')}</p>
+                ) : (
+                    <div className="flex flex-col gap-1.5">
+                        {visible.map((channel) => {
+                            const isSelected = selectedIds.has(channel.id);
+                            return (
+                                <button
+                                    key={channel.id}
+                                    type="button"
+                                    onClick={() => !isSelected && onAdd(channel)}
+                                    disabled={isSelected}
+                                    className={cn(
+                                        'flex w-full items-center justify-between gap-2 rounded-lg border border-border/50 bg-background px-2.5 py-2 text-left transition-colors',
+                                        isSelected ? 'opacity-60 cursor-not-allowed' : 'hover:bg-muted',
+                                        !channel.enabled && 'grayscale'
+                                    )}
+                                >
+                                    <span className="flex min-w-0 flex-col gap-0.5">
+                                        <span className="truncate text-sm font-medium">{channel.channel_name}</span>
+                                        <span className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
+                                            <span className="shrink-0">
+                                                {channel.enabled ? t('card.modelCount', { count: channel.model_count }) : t('card.channelDisabled')}
+                                            </span>
+                                            <ProtocolBadges protocols={channel.protocols} />
                                         </span>
-                                        <ChevronDownIcon className="text-muted-foreground pointer-events-none size-4 shrink-0 transition-transform duration-200" />
-                                    </AccordionPrimitive.Trigger>
-                                </AccordionPrimitive.Header>
-                                <AccordionContent className="px-2 pt-2">
-                                    <div className="flex flex-col gap-1.5">
-                                        {channel.models.map((model) => {
-                                            const { Icon, className: iconClassName } = getModelIcon(model.name);
-                                            const modelSelected = model.grants.reduce(
-                                                (acc, m) => acc + (selectedKeys.has(memberKey(m)) ? 1 : 0),
-                                                0
-                                            );
-                                            return (
-                                                <div key={model.name} className="rounded-lg border border-border/50 bg-background">
-                                                    {/* 模型行只作分组标题, 不可点选: 可选的是它下面的凭据, 一份凭据一条授权。 */}
-                                                    <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-                                                        <span className="flex items-center gap-2 min-w-0">
-                                                            <Icon aria-hidden="true" className={iconClassName} width={16} height={16} />
-                                                            <span className="text-sm font-medium truncate">{model.name}</span>
-                                                        </span>
-                                                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                                                            {model.grants.length - modelSelected}/{model.grants.length}
-                                                        </span>
-                                                    </div>
-
-                                                    <div className="flex flex-col border-t border-border/50">
-                                                        {model.grants.map((m) => {
-                                                            const isSelected = selectedKeys.has(memberKey(m));
-                                                            return (
-                                                                <button
-                                                                    key={memberKey(m)}
-                                                                    type="button"
-                                                                    onClick={() => !isSelected && onAdd(m)}
-                                                                    disabled={isSelected}
-                                                                    className={cn(
-                                                                        'flex w-full items-center justify-between gap-2 px-2.5 py-1.5 pl-8 text-left transition-colors',
-                                                                        isSelected ? 'opacity-60 cursor-not-allowed' : 'hover:bg-muted'
-                                                                    )}
-                                                                >
-                                                                    <span className="flex min-w-0 items-center gap-2">
-                                                                        <span className="truncate text-xs text-muted-foreground">{m.key_name}</span>
-                                                                        {/* 标出该凭据讲得通的协议: 同一模型的不同凭据可能只支持其中一部分, 选之前就要能看出来。 */}
-                                                                        {PROTOCOL_TAGS.map(({ bit, label }) => (m.protocols & bit) !== 0 && (
-                                                                            <span
-                                                                                key={bit}
-                                                                                className="shrink-0 rounded border border-border/60 px-1 text-[10px] leading-4 text-muted-foreground"
-                                                                            >
-                                                                                {label}
-                                                                            </span>
-                                                                        ))}
-                                                                    </span>
-                                                                    <span className="shrink-0 text-muted-foreground">
-                                                                        {isSelected ? (
-                                                                            <Check className="size-4 text-primary" />
-                                                                        ) : (
-                                                                            <Plus className="size-4" />
-                                                                        )}
-                                                                    </span>
-                                                                </button>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </AccordionContent>
-                            </AccordionItem>
-                        );
-                    })}
-                </Accordion>
+                                    </span>
+                                    <span className="shrink-0 text-muted-foreground">
+                                        {isSelected ? <Check className="size-4 text-primary" /> : <Plus className="size-4" />}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
             </div>
         </div>
     );
 }
 
+// SortSection 展示已加入的渠道，拖拽或首尾按钮调整优先级。
 function SortSection({
     members,
     onReorder,
@@ -298,6 +205,7 @@ function SortSection({
     );
 }
 
+// GroupEditor 是分组创建与编辑共用的表单。
 export function GroupEditor({
     initial,
     submitText,
@@ -308,7 +216,7 @@ export function GroupEditor({
 }: {
     initial?: {
         name?: string;
-        mode?: GroupMode;
+        description?: string;
         relay_config?: Partial<GroupRelayConfig>;
         members?: SelectedMember[];
     };
@@ -319,58 +227,40 @@ export function GroupEditor({
     onCancel?: () => void;
 }) {
     const t = useTranslations('group');
-    const { data: grantCandidates = [] } = useChannelGrantList();
-    const grantMembers = useMemo<SelectedMember[]>(() => grantCandidates.map((grant) => ({
-        id: String(grant.id),
-        channel_grant_id: grant.id,
-        name: grant.model_name,
-        enabled: grant.available,
-        channel_id: grant.channel_id,
-        channel_name: grant.channel_name,
-        key_name: grant.key_name,
-        protocols: grant.protocols,
-    })), [grantCandidates]);
+    const { data: channelStats = [] } = useChannelStats();
+    const channels = useMemo<SelectedMember[]>(() => channelStats
+        .map((channel) => ({
+            id: String(channel.channel_id),
+            channel_id: channel.channel_id,
+            channel_name: channel.channel_name,
+            enabled: channel.enabled,
+            protocols: channel.protocols,
+            model_count: channel.models.length,
+        }))
+        .sort((a, b) => a.channel_id - b.channel_id), [channelStats]);
 
     const [groupName, setGroupName] = useState(initial?.name ?? '');
-    const [mode, setMode] = useState<GroupMode>(initial?.mode ?? 'manual');
+    const [description, setDescription] = useState(initial?.description ?? '');
     const [relayConfig, setRelayConfig] = useState<GroupRelayConfig>(() => ({
         ...defaultRelayConfig,
         ...initial?.relay_config,
     }));
     const [selectedMembers, setSelectedMembers] = useState<SelectedMember[]>(initial?.members ?? []);
     const [removingIds, setRemovingIds] = useState<Set<string>>(new Set());
-
-    const groupKey = normalizeKey(groupName);
-
-    const matchedModelChannels = useMemo(() => {
-        if (!groupKey) return [];
-        return grantMembers.filter((mc) => matchesGroupName(mc.name, groupKey));
-    }, [groupKey, grantMembers]);
+    // 后端禁止 default 改名：未指定分组的 API Key 按这个名称找分组。
+    const nameLocked = initial?.name === DEFAULT_GROUP_NAME;
 
     const handleAddMember = useCallback((channel: SelectedMember) => {
-        const key = memberKey(channel);
-        setSelectedMembers((prev) => {
-            if (prev.some((m) => m.id === key)) return prev;
-            return [...prev, { ...channel, id: key }];
-        });
+        setSelectedMembers((prev) => prev.some((m) => m.id === channel.id) ? prev : [...prev, channel]);
     }, []);
 
-    const autoAddDisabled = useMemo(() => {
-        if (!groupKey || matchedModelChannels.length === 0) return true;
-        const existing = new Set(selectedMembers.map((m) => m.id));
-        return matchedModelChannels.every((mc) => existing.has(memberKey(mc)));
-    }, [groupKey, matchedModelChannels, selectedMembers]);
-
-    const handleAutoAdd = useCallback(() => {
-        if (matchedModelChannels.length === 0) return;
+    const handleAddAll = useCallback(() => {
         setSelectedMembers((prev) => {
             const existing = new Set(prev.map((m) => m.id));
-            const toAdd = matchedModelChannels
-                .filter((mc) => !existing.has(memberKey(mc)))
-                .map((mc) => ({ ...mc, id: memberKey(mc) }));
+            const toAdd = channels.filter((channel) => !existing.has(channel.id));
             return toAdd.length ? [...prev, ...toAdd] : prev;
         });
-    }, [matchedModelChannels]);
+    }, [channels]);
 
     const handleRemoveMember = useCallback((id: string) => {
         setRemovingIds((prev) => new Set(prev).add(id));
@@ -385,19 +275,19 @@ export function GroupEditor({
         setRemovingIds(new Set());
     }, []);
 
-    const isValid = groupKey.length > 0 && selectedMembers.length > 0;
+    // 允许空分组：先建分组、绑定 Key，再陆续放渠道是正常流程。
+    const isValid = groupName.trim().length > 0;
 
     const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (!isValid) return;
         onSubmit({
-            name: groupName,
-            mode,
+            name: groupName.trim(),
+            description: description.trim(),
             relay_config: relayConfig,
             members: selectedMembers,
         });
     };
-
 
     return (
         <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0 ">
@@ -405,31 +295,26 @@ export function GroupEditor({
                 <FieldGroup className="gap-4 flex flex-col min-h-0 h-full">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <Field>
-                            <FieldLabel htmlFor="group-name">{t('form.name')}</FieldLabel>
+                            <FieldLabel htmlFor="group-name">
+                                {t('form.name')}
+                                <FieldHelp text={t('form.nameHint')} />
+                            </FieldLabel>
                             <Input
                                 id="group-name"
                                 value={groupName}
                                 onChange={(e) => setGroupName(e.target.value)}
+                                disabled={nameLocked}
                                 className="rounded-xl"
                             />
                         </Field>
                         <Field>
-                            <FieldLabel htmlFor="group-mode">
-                                {t('form.mode')}
-                                <FieldHelp text={t('form.modeHint')} />
-                            </FieldLabel>
-                            <Select
-                                value={mode}
-                                onValueChange={(value) => setMode(value as GroupMode)}
-                            >
-                                <SelectTrigger id="group-mode" className="w-full rounded-xl">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="manual">{t('form.manual')}</SelectItem>
-                                    <SelectItem value="failover">{t('form.failover')}</SelectItem>
-                                </SelectContent>
-                            </Select>
+                            <FieldLabel htmlFor="group-description">{t('form.description')}</FieldLabel>
+                            <Input
+                                id="group-description"
+                                value={description}
+                                onChange={(e) => setDescription(e.target.value)}
+                                className="rounded-xl"
+                            />
                         </Field>
                     </div>
 
@@ -441,12 +326,11 @@ export function GroupEditor({
 
                         <TabsContent value="members" className="min-h-0 overflow-hidden">
                             <div className="grid h-full min-h-0 grid-cols-1 gap-4 md:grid-cols-2">
-                                <ModelPickerSection
-                                    grantMembers={grantMembers}
+                                <ChannelPickerSection
+                                    channels={channels}
                                     selectedMembers={selectedMembers}
                                     onAdd={handleAddMember}
-                                    onAutoAdd={handleAutoAdd}
-                                    autoAddDisabled={autoAddDisabled}
+                                    onAddAll={handleAddAll}
                                 />
                                 <SortSection
                                     members={selectedMembers}
@@ -460,120 +344,27 @@ export function GroupEditor({
 
                         <TabsContent value="relay" className="min-h-0 overflow-y-auto px-1">
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                                <Field>
-                                    <FieldLabel htmlFor="group-retry-count">
-                                        {t('form.retryCount')}
-                                        <FieldHelp text={t('form.retryCountHint')} />
-                                    </FieldLabel>
-                                    <Input
-                                        id="group-retry-count"
-                                        type="number"
-                                        inputMode="numeric"
-                                        min={0}
-                                        step={1}
-                                        value={String(relayConfig.member_max_attempts)}
-                                        onChange={(event) => {
-                                            const value = Number.parseInt(event.target.value, 10);
-                                            setRelayConfig((prev) => ({ ...prev, member_max_attempts: Number.isFinite(value) && value >= 1 ? value : 1 }));
-                                        }}
-                                        className="rounded-xl"
-                                    />
-                                </Field>
-                                <Field>
-                                    <FieldLabel htmlFor="group-retry-interval">
-                                        {t('form.retryInterval')}
-                                        <FieldHelp text={t('form.retryIntervalHint')} />
-                                    </FieldLabel>
-                                    <Input
-                                        id="group-retry-interval"
-                                        type="number"
-                                        inputMode="numeric"
-                                        min={1}
-                                        step={1}
-                                        value={String(relayConfig.member_retry_interval_seconds)}
-                                        onChange={(event) => {
-                                            const value = Number.parseInt(event.target.value, 10);
-                                            setRelayConfig((prev) => ({ ...prev, member_retry_interval_seconds: Number.isFinite(value) && value >= 1 ? value : 1 }));
-                                        }}
-                                        className="rounded-xl"
-                                    />
-                                </Field>
-                                <Field>
-                                    <FieldLabel htmlFor="group-non-stream-timeout">
-                                        {t('form.nonStreamTimeout')}
-                                        <FieldHelp text={t('form.nonStreamTimeoutHint')} />
-                                    </FieldLabel>
-                                    <Input
-                                        id="group-non-stream-timeout"
-                                        type="number"
-                                        inputMode="numeric"
-                                        min={1}
-                                        step={1}
-                                        value={String(relayConfig.member_non_stream_response_timeout_seconds)}
-                                        onChange={(event) => {
-                                            const value = Number.parseInt(event.target.value, 10);
-                                            setRelayConfig((prev) => ({ ...prev, member_non_stream_response_timeout_seconds: Number.isFinite(value) && value >= 1 ? value : 1 }));
-                                        }}
-                                        className="rounded-xl"
-                                    />
-                                </Field>
-                                <Field>
-                                    <FieldLabel htmlFor="group-stream-timeout">
-                                        {t('form.streamTimeout')}
-                                        <FieldHelp text={t('form.streamTimeoutHint')} />
-                                    </FieldLabel>
-                                    <Input
-                                        id="group-stream-timeout"
-                                        type="number"
-                                        inputMode="numeric"
-                                        min={1}
-                                        step={1}
-                                        value={String(relayConfig.member_stream_first_event_timeout_seconds)}
-                                        onChange={(event) => {
-                                            const value = Number.parseInt(event.target.value, 10);
-                                            setRelayConfig((prev) => ({ ...prev, member_stream_first_event_timeout_seconds: Number.isFinite(value) && value >= 1 ? value : 1 }));
-                                        }}
-                                        className="rounded-xl"
-                                    />
-                                </Field>
-                                <Field>
-                                    <FieldLabel htmlFor="group-cooldown">
-                                        {t('form.cooldown')}
-                                        <FieldHelp text={t('form.cooldownHint')} />
-                                    </FieldLabel>
-                                    <Input
-                                        id="group-cooldown"
-                                        type="number"
-                                        inputMode="numeric"
-                                        min={1}
-                                        step={1}
-                                        value={String(relayConfig.member_cooldown_seconds)}
-                                        onChange={(event) => {
-                                            const value = Number.parseInt(event.target.value, 10);
-                                            setRelayConfig((prev) => ({ ...prev, member_cooldown_seconds: Number.isFinite(value) && value >= 1 ? value : 1 }));
-                                        }}
-                                        className="rounded-xl"
-                                    />
-                                </Field>
-                                <Field>
-                                    <FieldLabel htmlFor="group-affinity">
-                                        {t('form.affinity')}
-                                        <FieldHelp text={t('form.affinityHint')} />
-                                    </FieldLabel>
-                                    <Input
-                                        id="group-affinity"
-                                        type="number"
-                                        inputMode="numeric"
-                                        min={0}
-                                        step={1}
-                                        value={String(relayConfig.member_affinity_seconds)}
-                                        onChange={(event) => {
-                                            const value = Number.parseInt(event.target.value, 10);
-                                            setRelayConfig((prev) => ({ ...prev, member_affinity_seconds: Number.isFinite(value) && value >= 0 ? value : 0 }));
-                                        }}
-                                        className="rounded-xl"
-                                    />
-                                </Field>
+                                {RELAY_FIELDS.map(({ field, label, min }) => (
+                                    <Field key={field}>
+                                        <FieldLabel htmlFor={`group-${field}`}>
+                                            {t(`form.${label}`)}
+                                            <FieldHelp text={t(`form.${label}Hint`)} />
+                                        </FieldLabel>
+                                        <Input
+                                            id={`group-${field}`}
+                                            type="number"
+                                            inputMode="numeric"
+                                            min={min}
+                                            step={1}
+                                            value={String(relayConfig[field])}
+                                            onChange={(event) => {
+                                                const value = Number.parseInt(event.target.value, 10);
+                                                setRelayConfig((prev) => ({ ...prev, [field]: Number.isFinite(value) && value >= min ? value : min }));
+                                            }}
+                                            className="rounded-xl"
+                                        />
+                                    </Field>
+                                ))}
                             </div>
                         </TabsContent>
                     </Tabs>

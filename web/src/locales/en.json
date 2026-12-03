@@ -66,7 +66,7 @@
                 },
                 "group": {
                     "all": "All groups",
-                    "withMembers": "With members",
+                    "withMembers": "With channels",
                     "empty": "Empty groups"
                 },
                 "model": {
@@ -196,14 +196,17 @@
                 "expireAt": "Expire Date",
                 "selectDate": "Select date",
                 "neverExpire": "Never Expire",
-                "supportedModels": "Supported Models",
-                "noModels": "No models available",
-                "modelsHint": "Leave empty for unlimited",
+                "supportedModels": "Restrict Models",
+                "noModels": "The selected group has no available models",
+                "modelsHint": "Leave empty to allow every model in the group",
                 "enabled": "Enabled",
                 "cancel": "Cancel",
                 "create": "Create",
                 "save": "Save",
-                "confirm": "Confirm"
+                "confirm": "Confirm",
+                "group": "Group",
+                "groupPlaceholder": "Select a group",
+                "groupModelCount": "{count} models"
             },
             "stats": {
                 "noData": "No statistics available",
@@ -307,17 +310,20 @@
             "createFailed": "Create failed",
             "updated": "Updated successfully",
             "updateFailed": "Update failed",
-            "deleted": "Deleted successfully"
+            "deleted": "Deleted successfully",
+            "deleteFailed": "Failed to delete"
         },
         "create": {
             "submit": "Create",
             "submitting": "Creating..."
         },
         "card": {
-            "empty": "No rules",
-            "activate": "Set as active",
+            "empty": "No channels",
             "cooling": "Cooling {seconds}s",
-            "affinity": "Affinity {seconds}s"
+            "affinity": "Affinity {seconds}s",
+            "channelDisabled": "Disabled",
+            "modelCount": "{count} models",
+            "summary": "{channels} channels · {models} models available"
         },
         "detail": {
             "actions": {
@@ -328,28 +334,27 @@
         },
         "form": {
             "name": "Group Name",
-            "mode": "Routing Mode",
-            "modeHint": "Manual fixes one member; failover follows member order and switches on failures",
-            "manual": "Manual",
-            "failover": "Failover",
-            "members": "Members",
+            "members": "Channels",
             "relay": "Routing",
             "retryCount": "Maximum Attempts",
-            "retryCountHint": "Total attempts per member, including the first request",
+            "retryCountHint": "Total attempts per channel key, including the first request",
             "retryInterval": "Retry Interval (s)",
-            "retryIntervalHint": "Wait time between attempts on the same member",
+            "retryIntervalHint": "Wait time between attempts on the same channel key",
             "nonStreamTimeout": "Non-stream Timeout (s)",
             "nonStreamTimeoutHint": "Maximum wait for a complete non-stream response",
             "streamTimeout": "Stream First Event Timeout (s)",
             "streamTimeoutHint": "Maximum wait for the first valid stream event",
             "cooldown": "Cooldown (s)",
-            "cooldownHint": "Time a member is paused after retries are exhausted",
+            "cooldownHint": "Time a channel key is paused after retries are exhausted",
             "affinity": "Failover Affinity (s)",
-            "affinityHint": "Time to keep the fallback member after its first successful request",
-            "items": "Member Order",
-            "addItem": "Add Model",
-            "autoAdd": "Auto Add",
-            "clear": "Clear"
+            "affinityHint": "Time to keep using a fallback channel after its first successful request",
+            "items": "Channel Order",
+            "addItem": "Add Channel",
+            "clear": "Clear",
+            "nameHint": "API keys are bound to a group; clients request real model IDs, which fail over across the group's channels in order",
+            "description": "Description",
+            "addAll": "Add All",
+            "noChannels": "No channels"
         }
     },
     "model": {
@@ -399,23 +404,17 @@
             "unknownModel": "Unknown model",
             "detailUnavailable": "Body content unavailable",
             "requestContent": "Request Body",
-            "group": "Group",
-            "groupUnavailable": "No group matches this request model",
-            "noGroupItems": "No channels are available in this group",
-            "channelChanged": "Channel switched",
-            "channelCleared": "Channel selection cleared",
-            "channelChangeFailed": "Failed to switch channel",
+            "group": "Candidates",
+            "groupUnavailable": "The group of this request no longer exists",
+            "noGroupItems": "No channel in the group provides this model",
             "responseContent": "Response Content",
             "noRequestContent": "(No request content)",
             "noResponseContent": "(No response content)",
             "tokens": "tokens",
             "retryIndex": "Retry {index}",
             "retryDetails": "Retry Details",
-            "stopRound": "Cancel Current Round",
-            "stopFailed": "Failed to cancel current round",
             "cancelRequest": "Cancel Current Request",
             "cancelFailed": "Failed to cancel current request",
-            "waitingChannelSelection": "Waiting for channel selection",
             "waitingResponse": "Waiting for upstream response",
             "responseStreaming": "Upstream responded; streaming is in progress"
         }
@@ -430,7 +429,8 @@
             "toast": {
                 "enabled": "Channel enabled",
                 "disabled": "Channel disabled"
-            }
+            },
+            "noProtocol": "No granted protocol"
         },
         "stats": {
             "totalRequests": "Total Requests",

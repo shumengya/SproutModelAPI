@@ -7,7 +7,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/bestruirui/octopus/internal/model"
@@ -18,6 +20,7 @@ import (
 	"github.com/looplj/axonhub/llm/httpclient"
 	"github.com/looplj/axonhub/llm/transformer"
 	"github.com/looplj/axonhub/llm/transformer/anthropic"
+	"github.com/looplj/axonhub/llm/transformer/gemini"
 	"github.com/looplj/axonhub/llm/transformer/openai"
 	"github.com/looplj/axonhub/llm/transformer/openai/responses"
 	"github.com/tidwall/sjson"
@@ -35,6 +38,9 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 	case llm.APIFormatAnthropicMessage:
 		inbound = anthropic.NewInboundTransformer()
 		requestProtocol = model.ProtocolAnthropicMessage
+	case llm.APIFormatGeminiContents:
+		inbound = gemini.NewInboundTransformer()
+		requestProtocol = model.ProtocolGeminiContents
 	default:
 		inbound = openai.NewInboundTransformer()
 	}
@@ -47,12 +53,29 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			return
 		}
 
-		// 此处只读取选组和分流所需字段; 完整协议校验由同协议上游或跨协议 pipeline 完成。
+		// 此处只读取选路和分流所需字段; 完整协议校验由同协议上游或跨协议 pipeline 完成。
 		var metadata struct {
-			Model     string `json:"model"`  // 客户端请求的分组名称。
+			Model     string `json:"model"`  // 客户端请求的模型名称。
 			Streaming bool   `json:"stream"` // 客户端是否请求流式响应。
 		}
-		if err := json.Unmarshal(raw.Body, &metadata); err != nil {
+		if format == llm.APIFormatGeminiContents {
+			// Gemini 的模型与流式标志在路径末段 {model}:{action} 上, 请求体里没有; 按最后一个冒号切分, 模型名自身可能带冒号。
+			suffix := path.Base(raw.Path)
+			separator := strings.LastIndex(suffix, ":")
+			modelName, action := "", ""
+			if separator > 0 {
+				modelName, action = suffix[:separator], suffix[separator+1:]
+			}
+			if modelName == "" || (action != "generateContent" && action != "streamGenerateContent") {
+				rejectRequest(c, inbound, errors.New("unsupported gemini endpoint: "+raw.Path))
+				return
+			}
+			metadata.Model = modelName
+			metadata.Streaming = action == "streamGenerateContent"
+			// key 是客户端访问本服务的凭据, 不能随查询参数透传给上游; alt 由出站转换器按流式与否自行拼接。
+			raw.Query.Del("key")
+			raw.Query.Del("alt")
+		} else if err := json.Unmarshal(raw.Body, &metadata); err != nil {
 			rejectRequest(c, inbound, err)
 			return
 		}
@@ -65,13 +88,18 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			}
 		}
 
-		// 客户端请求的模型名称即分组名称; 分组不存在说明模型名错误, 等待也不会出现该分组。
-		// 分组主键随请求状态一并登记, 界面由此可直接按主键取分组而不必按名称回查。
-		group, err := op.GroupGetByName(metadata.Model)
+		// 在 API Key 所属分组的渠道里找提供该模型的授权; 分组里根本没有该模型时立即拒绝, 等待也不会出现。
+		// 分组主键随请求状态一并登记, 界面由此可直接定位本请求的候选与路由状态。
+		group, err := op.GroupOfAPIKey(c.GetInt("api_key_group_id"))
 		if err != nil {
-			rejectRequest(c, inbound, errors.New("model not found"))
+			rejectRequest(c, inbound, err)
 			return
 		}
+		if len(op.GroupRouteCandidates(group, metadata.Model)) == 0 {
+			rejectRequest(c, inbound, errors.New("model not found in group "+group.Name))
+			return
+		}
+		groupID := group.ID
 
 		// 登记进程内请求状态, 返回的记录是后续全部状态写入和前端可视化推送的入口。
 		// 入站转换器统一解析各协议的思考等级; 解析失败仍由原有转发流程处理请求。
@@ -81,8 +109,8 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 		}
 		request := newRequestState(c.Request.Context(), metadata.Model, reasoningEffort, group.ID, requestProtocol, string(raw.Body), c.GetInt("api_key_id"))
 		ctx := request.requestCtx
-		failedItemID := 0 // 当前累计连续失败次数的成员 ID。
-		failures := 0     // 该成员包含首次请求的连续失败次数。
+		failedGrantID := 0 // 当前累计连续失败次数的授权 ID。
+		failures := 0      // 该授权包含首次请求的连续失败次数。
 
 		for {
 			if ctx.Err() != nil {
@@ -90,8 +118,8 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 				return
 			}
 
-			// 分组配置和成员随时可改, 故每轮重新读取; 分组被删除时等待它重新出现。
-			group, err = op.GroupGetByName(metadata.Model)
+			// 分组配置与渠道随时可改, 故每轮重新读取; 分组被删除时等待它重新出现。
+			group, err = op.GroupGet(groupID)
 			if err != nil {
 				if !request.wait(ctx, model.DefaultGroupRelayConfig().MemberRetryIntervalSeconds) {
 					return
@@ -99,19 +127,21 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 				continue
 			}
 
-			// 手动模式取人工指定的成员, 故障转移模式按优先级选择未禁用且不在冷却中的成员。
-			// 没有目标时等待重新选择, 期间人工切换渠道, 补齐成员或成员冷却到期即可让请求继续。
-			item := pickGroupItem(group)
-			if item.ID == 0 {
+			// 按渠道优先级选择未禁用且不在冷却中的候选; 没有目标时等待, 期间渠道恢复, 补齐授权或冷却到期即可让请求继续。
+			candidates := slices.DeleteFunc(op.GroupRouteCandidates(group, metadata.Model), func(candidate model.GroupRouteCandidate) bool {
+				return !candidate.Available
+			})
+			target := pickRoute(group, metadata.Model, candidates)
+			if target.GrantID == 0 {
 				if !request.wait(ctx, group.RelayConfig.MemberRetryIntervalSeconds) {
 					return
 				}
 				continue
 			}
 
-			// 成员指向的授权缺失, 凭据被停用或两侧已被删除时等待, 该成员可能很快被改回可用配置。
+			// 授权缺失, 凭据被停用或两侧已被删除时等待, 配置可能很快被改回。
 			// ChannelGrantGet 一次校验齐这几种情况, 取到的授权必然可直接转发, 无需再逐项检查。
-			grant, err := op.ChannelGrantGet(item.ChannelGrantID)
+			grant, err := op.ChannelGrantGet(target.GrantID)
 			if err != nil {
 				if !request.wait(ctx, group.RelayConfig.MemberRetryIntervalSeconds) {
 					return
@@ -121,7 +151,7 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			channelModel := grant.ChannelModel
 			channelKey := grant.ChannelKey
 
-			// 成员指向的渠道已被删除时同样等待, 该成员可能很快被改回可用渠道。
+			// 渠道已被删除时同样等待。
 			channel, err := op.ChannelGet(channelModel.ChannelID)
 			if err != nil {
 				if !request.wait(ctx, group.RelayConfig.MemberRetryIntervalSeconds) {
@@ -130,12 +160,14 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 				continue
 			}
 
-			// 将分组成员配置的真实模型写入本轮上游请求。
-			raw.Body, err = sjson.SetBytes(raw.Body, "model", channelModel.Name)
-			if err != nil {
-				request.markFailed(err, "", nil)
-				rejectRequest(c, inbound, err)
-				return
+			// 将本轮授权的上游模型写入请求体; Gemini 的模型在路径上, 请求体多出 model 字段会被上游当作未知字段拒绝。
+			if format != llm.APIFormatGeminiContents {
+				raw.Body, err = sjson.SetBytes(raw.Body, "model", channelModel.Name)
+				if err != nil {
+					request.markFailed(err, "", nil)
+					rejectRequest(c, inbound, err)
+					return
+				}
 			}
 			// OpenAI Chat 流式响应需显式要求上游在末尾附带用量。
 			if metadata.Streaming && format == llm.APIFormatOpenAIChatCompletion {
@@ -202,13 +234,13 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 				request.finishRound(err.Error())
 				// 父上下文结束说明客户端已经取消, 归还探测占用并以取消终态结束请求。
 				if ctx.Err() != nil {
-					releaseRouteProbe(group, item.ID)
+					releaseRouteProbe(group, metadata.Model, target.GrantID)
 					request.markCanceled(ctx.Err(), "", nil)
 					return
 				}
 				// 仅人工中止本轮时不计失败也不等待; 响应超时属于真实失败并消耗尝试次数。
 				if context.Cause(roundCtx) == context.Canceled {
-					releaseRouteProbe(group, item.ID)
+					releaseRouteProbe(group, metadata.Model, target.GrantID)
 					continue
 				}
 				cancelRound()
@@ -218,15 +250,15 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 				_ = op.ChannelModelStatsUpdate(channelModel.ID, metrics)
 				_ = op.ChannelKeyStatsUpdate(channelKey.ID, metrics)
 
-				// 成员改变时重新开始累计该成员在本请求内的连续失败次数。
-				if failedItemID == item.ID {
+				// 目标改变时重新开始累计该授权在本请求内的连续失败次数。
+				if failedGrantID == target.GrantID {
 					failures++
 				} else {
-					failedItemID = item.ID
+					failedGrantID = target.GrantID
 					failures = 1
 				}
-				// 达到总尝试次数时成员进入冷却并立即重新选路, 否则等待后重试。
-				if recordRouteFailure(group, item.ID, failures) {
+				// 达到总尝试次数时该授权进入冷却并立即重新选路, 否则等待后重试。
+				if recordRouteFailure(group, metadata.Model, target, failures) {
 					continue
 				}
 				if !request.wait(ctx, group.RelayConfig.MemberRetryIntervalSeconds) {
@@ -238,13 +270,13 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			request.finishRound("")
 			// 请求级取消可能与上游成功同时到达, 此时不应提交响应或继续重试。
 			if ctx.Err() != nil {
-				releaseRouteProbe(group, item.ID)
+				releaseRouteProbe(group, metadata.Model, target.GrantID)
 				request.markCanceled(ctx.Err(), "", result.usage)
 				return
 			}
 			roundWaitTime := time.Since(roundStartedAt).Milliseconds() // 流式响应统计到启动事件可以提交为止。
-			// 上游成功后解除该成员的冷却与探测占用, 并按路由配置开始亲和。
-			recordRouteSuccess(group, item.ID)
+			// 上游成功后解除该授权的冷却与探测占用, 并按路由配置开始亲和。
+			recordRouteSuccess(group, metadata.Model, target)
 			// 同协议透传时原样返回上游响应头; 跨协议响应没有需要透传的响应头。
 			for key, values := range result.header {
 				c.Writer.Header()[key] = values

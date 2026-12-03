@@ -6,7 +6,7 @@ import { githubDarkTheme } from '@uiw/react-json-view/githubDark';
 import { githubLightTheme } from '@uiw/react-json-view/githubLight';
 import { useTheme } from '@/provider/theme';
 import { type RelayLogOverview, useLogRequestBody, useLogResponseBody, useStopRequest } from '@/api/log';
-import { useGroup, useUpdateGroup } from '@/api/group';
+import { useGroupRoute } from '@/api/group';
 import { Protocol } from '@/api/channel';
 import { getModelIcon } from '@/lib/model-icons';
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { CopyIconButton } from '@/components/common/CopyButton';
 import { toast } from 'sonner';
 import { MemberStatus } from '@/components/modules/group/MemberStatus';
+import { ProtocolBadges } from '@/components/common/ProtocolBadges';
 import {
     MorphingDialog,
     MorphingDialogTrigger,
@@ -61,6 +62,7 @@ const PROTOCOL_LABELS: Record<number, string> = {
     [Protocol.OpenAIChatCompletion]: 'Chat',
     [Protocol.OpenAIResponse]: 'Response',
     [Protocol.AnthropicMessage]: 'Message',
+    [Protocol.GeminiContents]: 'Gemini',
 };
 
 // LogMetrics 渲染时间、API Key、耗时、费用和 Token 指标; card 变体用于卡片栅格, footer 变体用于弹窗底部。
@@ -172,11 +174,9 @@ function LogDetail({ log, now, errorRounds }: { log: RelayLogOverview; now: numb
     const [rounds, setRounds] = useState<ObservedRound[]>(errorRounds);
     const [observedRoundKey, setObservedRoundKey] = useState(''); // observedRoundKey 是已记入 rounds 的最近一次日志快照, 用于跳过重复渲染。
     const [detailReady, setDetailReady] = useState(false); // 展开动画结束后才允许加载详情数据。
-    const [switchingItemId, setSwitchingItemId] = useState<number | null>(null);
     const requestBody = useLogRequestBody(log.id, log.started_at, detailReady && leftTab === 'request');
     const responseBody = useLogResponseBody(log.id, log.started_at, detailReady && log.status === 'success');
-    const { data: activeGroup } = useGroup(log.group_id, detailReady, detailReady);
-    const updateActiveItem = useUpdateGroup();
+    const { data: route } = useGroupRoute(log.group_id, log.model, detailReady);
     const stopRequest = useStopRequest();
     const actualModel = log.target_model || log.model;
     const { Icon, className: iconClassName, color: brandColor } = getModelIcon(actualModel);
@@ -185,7 +185,6 @@ function LogDetail({ log, now, errorRounds }: { log: RelayLogOverview; now: numb
     const responseCommitted = log.status === 'committed';
     const requestActive = log.status === 'running' || responseCommitted;
     const showRounds = log.status === 'running' || (requestFailed && rounds.length > 0);
-    const isWaitingForSelection = log.status === 'running' && !log.sending && activeGroup?.mode === 'manual' && activeGroup.runtime.current_item_id === 0; // isWaitingForSelection 表示手动模式请求正等待选择渠道。
 
     // 让弹窗先完成展开动画, 避免详情请求及其状态更新占用动画起步帧。
     useEffect(() => {
@@ -285,56 +284,43 @@ function LogDetail({ log, now, errorRounds }: { log: RelayLogOverview; now: numb
                                 ) : (
                                     <JsonContent content={requestBody.data} fallbackText={t('noRequestContent')} />
                                 )
-                            ) : !activeGroup ? (
+                            ) : !route ? (
                                 <div className="flex h-full items-center justify-center px-4 text-xs text-muted-foreground">
                                     {t('groupUnavailable')}
                                 </div>
-                            ) : !activeGroup.items.length ? (
+                            ) : !route.candidates.length ? (
                                 <div className="flex h-full items-center justify-center px-4 text-xs text-muted-foreground">
                                     {t('noGroupItems')}
                                 </div>
                             ) : (
+                                // 候选按故障转移顺序列出: 渠道优先级在前, 同一渠道内按凭据名称。
                                 <div className="divide-y divide-border">
-                                    {activeGroup.items.map((item) => {
-                                        const { Icon: ItemIcon, className: itemIconClassName } = getModelIcon(item.model_name);
-                                        const itemCurrent = switchingItemId !== null
-                                            ? item.id === switchingItemId
-                                            : activeGroup.runtime.current_item_id === item.id;
+                                    {route.candidates.map((candidate, index) => {
+                                        const current = route.runtime.current_grant_id === candidate.grant_id;
                                         return (
-                                            <button
-                                                key={item.id}
-                                                type="button"
-                                                aria-pressed={itemCurrent}
-                                                disabled={activeGroup.mode === 'failover' || switchingItemId !== null || stopRequest.isPending}
-                                                onClick={async () => {
-                                                    if (activeGroup.mode === 'failover') return;
-                                                    setSwitchingItemId(item.id);
-                                                    const isCurrent = activeGroup.runtime.current_item_id === item.id;
-                                                    try {
-                                                        await updateActiveItem.mutateAsync({ id: activeGroup.id, active_item_id: isCurrent ? 0 : item.id });
-                                                        if (log.sending) {
-                                                            await stopRequest.mutateAsync({ requestId: log.id, round: log.round });
-                                                        }
-                                                        toast.success(isCurrent ? t('channelCleared') : t('channelChanged'));
-                                                    } catch (cause) {
-                                                        toast.error(t('channelChangeFailed'), { description: cause instanceof Error ? cause.message : undefined });
-                                                    } finally {
-                                                        setSwitchingItemId(null);
-                                                    }
-                                                }}
-                                                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs transition-colors hover:bg-muted/50 disabled:cursor-default disabled:hover:bg-transparent"
+                                            <div
+                                                key={candidate.grant_id}
+                                                className={cn('flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-xs', !candidate.available && 'opacity-50 grayscale')}
                                             >
-                                                <ItemIcon aria-hidden="true" className={itemIconClassName} width={20} height={20} />
+                                                <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-semibold tabular-nums text-muted-foreground">
+                                                    {index + 1}
+                                                </span>
                                                 <span className="min-w-0 flex-1">
                                                     <span className="block truncate font-semibold text-foreground">
-                                                        {item.model_name}
+                                                        {candidate.channel_name}
                                                     </span>
-                                                    <span className="block truncate text-[11px] text-muted-foreground">
-                                                        {item.key_name ? `${item.channel_name} · ${item.key_name}` : item.channel_name}
+                                                    <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                        <span className="truncate">{candidate.key_name}</span>
+                                                        <ProtocolBadges protocols={candidate.protocols} />
                                                     </span>
                                                 </span>
-                                                <MemberStatus group={activeGroup} itemId={item.id} now={now} active={itemCurrent} />
-                                            </button>
+                                                <MemberStatus
+                                                    cooldownUntil={route.runtime.cooldowns[candidate.grant_id]?.until ?? 0}
+                                                    affinityUntil={current ? route.runtime.affinity_until : 0}
+                                                    active={current}
+                                                    now={now}
+                                                />
+                                            </div>
                                         );
                                     })}
                                 </div>
@@ -345,26 +331,9 @@ function LogDetail({ log, now, errorRounds }: { log: RelayLogOverview; now: numb
                     <div className="flex flex-col rounded-2xl border border-border bg-muted/30 overflow-hidden min-h-0">
                         <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-muted/50 px-3 md:px-4">
                             <span className="text-sm font-medium text-card-foreground">
-                                {isWaitingForSelection ? t('waitingChannelSelection') : showRounds ? t('retryDetails') : requestFailed ? t('errorInfo') : t('responseContent')}
+                                {showRounds ? t('retryDetails') : requestFailed ? t('errorInfo') : t('responseContent')}
                             </span>
                             <div className="ml-auto flex items-center gap-2">
-                                {log.status === 'running' && log.sending && activeGroup?.mode === 'manual' && (
-                                    <button
-                                        type="button"
-                                        disabled={stopRequest.isPending}
-                                        onClick={async () => {
-                                            try {
-                                                await stopRequest.mutateAsync({ requestId: log.id, round: log.round });
-                                            } catch (cause) {
-                                                toast.error(t('stopFailed'), { description: cause instanceof Error ? cause.message : undefined });
-                                            }
-                                        }}
-                                        className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
-                                    >
-                                        {stopRequest.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Square className="size-3.5" />}
-                                        {t('stopRound')}
-                                    </button>
-                                )}
                                 {requestActive && (
                                     <button
                                         type="button"
@@ -382,7 +351,7 @@ function LogDetail({ log, now, errorRounds }: { log: RelayLogOverview; now: numb
                                         {t('cancelRequest')}
                                     </button>
                                 )}
-                                {!requestFailed && !(log.status === 'running' && log.sending && activeGroup?.mode === 'manual') && (
+                                {!requestFailed && (
                                     <Badge variant="secondary" className="text-xs">
                                         {responseCommitted
                                             ? statusT('committed')
@@ -395,11 +364,6 @@ function LogDetail({ log, now, errorRounds }: { log: RelayLogOverview; now: numb
                             {!detailReady ? (
                                 <div className="flex h-full items-center justify-center">
                                     <Loader2 className="size-5 animate-spin text-muted-foreground" />
-                                </div>
-                            ) : isWaitingForSelection ? (
-                                <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
-                                    <Loader2 className="size-4 animate-spin" />
-                                    {t('waitingChannelSelection')}
                                 </div>
                             ) : showRounds ? (
                                 rounds.length ? (

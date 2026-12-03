@@ -17,6 +17,7 @@ import (
 	"github.com/looplj/axonhub/llm/streams"
 	"github.com/looplj/axonhub/llm/transformer"
 	"github.com/looplj/axonhub/llm/transformer/anthropic"
+	"github.com/looplj/axonhub/llm/transformer/gemini"
 	"github.com/looplj/axonhub/llm/transformer/openai"
 	"github.com/looplj/axonhub/llm/transformer/openai/responses"
 	"github.com/tidwall/gjson"
@@ -57,7 +58,7 @@ func resolveUpstreamClient(channel model.Channel) (*http.Client, func(), error) 
 
 // sendPassthrough 以同协议透传方式请求上游, 取得的响应无需转换即可回给客户端。
 func sendPassthrough(ctx context.Context, format llm.APIFormat, raw *httpclient.Request, channel model.Channel, outbound transformer.Outbound, streaming bool, modelName string) (*upstreamResponse, error) {
-	request, err := buildPassthroughRequest(format, raw, channel, outbound, modelName)
+	request, err := buildPassthroughRequest(format, raw, channel, outbound, modelName, streaming)
 	if err != nil {
 		return nil, err
 	}
@@ -315,6 +316,8 @@ func sendConverted(ctx context.Context, format llm.APIFormat, raw *httpclient.Re
 		inbound = responses.NewInboundTransformer()
 	case llm.APIFormatAnthropicMessage:
 		inbound = anthropic.NewInboundTransformer()
+	case llm.APIFormatGeminiContents:
+		inbound = gemini.NewInboundTransformer()
 	default:
 		inbound = openai.NewInboundTransformer()
 	}

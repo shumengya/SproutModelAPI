@@ -21,7 +21,8 @@ import {
     useDeleteAPIKey,
     type APIKey,
 } from '@/api/apikey';
-import { useGroupList } from '@/api/group';
+import { DEFAULT_GROUP_NAME, useGroupList } from '@/api/group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useStatsAPIKey } from '@/api/stats';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -76,6 +77,7 @@ function APIKeyForm({ apiKey, isPending, submitLabel, onSubmit, onClose }: APIKe
         enabled: apiKey?.enabled ?? true,
         expire_at: apiKey?.expire_at,
         max_cost: apiKey?.max_cost,
+        group_id: apiKey?.group_id ?? 0,
         supported_models: apiKey?.supported_models ?? [],
     }));
     const [maxCostInput, setMaxCostInput] = useState(() =>
@@ -92,7 +94,12 @@ function APIKeyForm({ apiKey, isPending, submitLabel, onSubmit, onClose }: APIKe
     });
     const [expireOpen, setExpireOpen] = useState(false);
 
-    const availableModels = Array.from(new Set(groups.map((g) => g.name).filter(Boolean)));
+    // group_id 为 0 表示归属 default 分组, 选择器上按 default 的实际主键显示, 免得出现两个同义选项。
+    const defaultGroup = groups.find((g) => g.name === DEFAULT_GROUP_NAME);
+    const effectiveGroupId = form.group_id === 0 ? defaultGroup?.id ?? 0 : form.group_id;
+    const selectedGroup = groups.find((g) => g.id === effectiveGroupId);
+    // 模型白名单只能在所属分组可转发的模型里选; 已勾选但分组里已没有的模型也列出, 以便取消。
+    const availableModels = Array.from(new Set([...(selectedGroup?.models ?? []), ...form.supported_models]));
     const supportedModels = new Set(form.supported_models);
 
     const expireDate = parseExpireDate(form.expire_at);
@@ -271,6 +278,34 @@ function APIKeyForm({ apiKey, isPending, submitLabel, onSubmit, onClose }: APIKe
                         {t('apiKey.form.neverExpire')}
                     </button>
                 </div>
+            </div>
+
+            <div className="grid gap-1 text-xs text-muted-foreground">
+                {t('apiKey.form.group')}
+                <Select
+                    value={effectiveGroupId ? String(effectiveGroupId) : undefined}
+                    onValueChange={(value) => {
+                        const next = groups.find((g) => g.id === Number(value));
+                        // 换分组后白名单只保留新分组里仍有的模型, 否则会留下永远匹配不到的条目。
+                        updateForm({
+                            group_id: Number(value),
+                            supported_models: form.supported_models.filter((m) => next?.models.includes(m)),
+                        });
+                    }}
+                    disabled={isPending}
+                >
+                    <SelectTrigger className="h-9 w-full rounded-xl text-sm text-foreground">
+                        <SelectValue placeholder={t('apiKey.form.groupPlaceholder')} />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl">
+                        {groups.map((g) => (
+                            <SelectItem key={g.id} value={String(g.id)} className="rounded-lg">
+                                {g.name}
+                                <span className="ml-2 text-xs text-muted-foreground">{t('apiKey.form.groupModelCount', { count: g.models.length })}</span>
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
             </div>
 
             <div className="grid gap-1">
@@ -483,6 +518,10 @@ function APIKeyKeyItem({
 }) {
     const t = useTranslations('setting');
     const [confirmDelete, setConfirmDelete] = useState(false);
+    const { data: groups = [] } = useGroupList();
+    const groupName = apiKey.group_id === 0
+        ? DEFAULT_GROUP_NAME
+        : groups.find((g) => g.id === apiKey.group_id)?.name ?? '-';
 
     return (
         <motion.div
@@ -491,7 +530,10 @@ function APIKeyKeyItem({
             transition={{ type: 'spring', stiffness: 500, damping: 30 }}
             className="group relative flex items-center justify-between gap-3 p-3 rounded-xl bg-muted/50 overflow-hidden origin-top"
         >
-            <span className="text-sm font-medium truncate">{apiKey.name}</span>
+            <span className="flex min-w-0 items-center gap-2">
+                <span className="text-sm font-medium truncate">{apiKey.name}</span>
+                <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px] text-muted-foreground">{groupName}</Badge>
+            </span>
 
             <div className="flex items-center gap-1.5">
                 <motion.button

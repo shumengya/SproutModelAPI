@@ -8,6 +8,7 @@ const (
 	ProtocolOpenAIChatCompletion Protocol = 1 << 1 // OpenAI Chat Completions 协议。
 	ProtocolOpenAIResponse       Protocol = 1 << 2 // OpenAI Responses 协议。
 	ProtocolAnthropicMessage     Protocol = 1 << 3 // Anthropic Messages 协议。
+	ProtocolGeminiContents       Protocol = 1 << 4 // Google Gemini generateContent 协议。
 )
 
 // 上游在标准协议之上的方言。
@@ -33,6 +34,7 @@ type ChannelConfig struct {
 	OpenAIChatCompletionPath string         `json:"openai_chat_completion_path" gorm:"column:openai_chat_completion_path;default:/v1/chat/completions"` // OpenAI Chat Completions 请求路径; 留空由后端填默认路径。
 	OpenAIResponsePath       string         `json:"openai_response_path" gorm:"column:openai_response_path;default:/v1/responses"`                      // OpenAI Responses 请求路径; 留空由后端填默认路径。
 	AnthropicMessagePath     string         `json:"anthropic_message_path" gorm:"column:anthropic_message_path;default:/v1/messages"`                   // Anthropic Messages 请求路径; 留空由后端填默认路径。
+	GeminiPath               string         `json:"gemini_path" gorm:"column:gemini_path;default:/v1beta"`                                              // Gemini 版本前缀; 模型名与动作拼在其后, 即 {gemini_path}/models/{model}:generateContent, 故此处不能写到 models 一级。
 	Proxy                    bool           `json:"proxy" gorm:"default:false"`                                                                         // 是否使用代理。
 	ChannelProxy             string         `json:"channel_proxy"`                                                                                      // 渠道专用代理地址; 留空表示不用渠道专用代理。
 	CustomHeader             []CustomHeader `json:"custom_header" gorm:"serializer:json"`                                                               // 追加到上游请求的 Header。
@@ -113,6 +115,7 @@ type ChannelStats struct {
 	ChannelID    int                 `json:"channel_id"`   // 渠道主键。
 	ChannelName  string              `json:"channel_name"` // 渠道名称。
 	Enabled      bool                `json:"enabled"`      // 渠道是否可用, 供列表页的开关与过滤使用。
+	Protocols    Protocol            `json:"protocols"`    // 渠道全部授权的协议并集, 即该渠道实际能讲的协议; 卡片据此标注。
 	Models       []ChannelModelStats `json:"models"`       // 该渠道各模型的独立统计, 恒为数组; 长度即渠道的模型个数。
 	StatsMetrics                     // 渠道自身的累计统计。
 }
@@ -124,19 +127,6 @@ type ChannelModelStats struct {
 	StatsMetrics        // 该模型自身的累计统计。
 }
 
-// 供分组页选取的一条候选授权, 字段与分组成员的展示字段一一对应。
-// 分组页只需按渠道分组列出可选授权并判断可用性, 由此无需再拉整份渠道列表:
-// 那里带着统计, 路径, 代理与凭据明文, 与选取成员无关。
-type ChannelGrantCandidate struct {
-	ID          int      `json:"id"`           // 授权主键, 分组成员按它引用。
-	ChannelID   int      `json:"channel_id"`   // 授权所属渠道 ID。
-	ChannelName string   `json:"channel_name"` // 授权所属渠道名称。
-	ModelName   string   `json:"model_name"`   // 授权引用的上游模型名称。
-	KeyName     string   `json:"key_name"`     // 授权引用的凭据名称。
-	Protocols   Protocol `json:"protocols"`    // 授权支持的协议位掩码。
-	Available   bool     `json:"available"`    // 渠道与凭据均启用且模型, 凭据均存在时为真。
-}
-
 // 追加到上游请求的单个 Header。
 type CustomHeader struct {
 	HeaderKey   string `json:"header_key"`   // Header 名称。
@@ -146,7 +136,7 @@ type CustomHeader struct {
 // 按凭据拉取上游模型列表的请求; 渠道尚未保存时也可试拉, 故随请求携带拉取所需的渠道配置。
 // 直接收整份渠道配置而不另立探测专用形状: 探测发生在编辑表单内, 提交方手上本就是完整配置,
 // 且探测用的地址, 路径, 代理与过滤表达式必须与保存后生效的完全一致, 收同一份即可; 探测用不上的字段忽略即可。
-// 不指定协议: 一次探测同时试 OpenAI 与 Anthropic 两侧, 协议支持情况由各侧的响应决定。
+// 不指定协议: 一次探测同时试 OpenAI, Anthropic 与 Gemini 三侧, 协议支持情况由各侧的响应决定。
 type ChannelFetchModelRequest struct {
 	Channel ChannelConfig `json:"channel"`                // 用于拉取的渠道配置, 提供地址, 路径, 代理与 Header。
 	Key     string        `json:"key" binding:"required"` // 拉取使用的上游凭据。

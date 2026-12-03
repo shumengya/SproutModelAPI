@@ -201,6 +201,17 @@ func migrateChannelGrants(db *gorm.DB) error {
 // 无法定位目标或与同组已有分组项重复的旧行直接丢弃, 分组选中项指向被丢弃行时置零。
 // 采用整表重建而非就地补列: 旧表的唯一索引与外键都建在 channel_model_id 上, 且 SQLite 的
 // AutoMigrate 在为新列补外键时会重建表, 重建时只复制它从建表语句中解析到的列, 就地补上的列会被丢弃。
+// groupItemV11 冻结版本 11 时 group_items 的表结构; model.GroupItem 此后改为引用渠道, 本迁移不能再随它变化。
+// 外键未声明: 这张表随后在 013 中整表丢弃重建, 中间没有读写。
+type groupItemV11 struct {
+	ID             int `gorm:"primaryKey"`
+	GroupID        int `gorm:"not null;index:idx_group_grant,unique"`
+	ChannelGrantID int `gorm:"not null;index:idx_group_grant,unique"`
+	Priority       int `gorm:"not null"`
+}
+
+func (groupItemV11) TableName() string { return "group_items" }
+
 func migrateGroupItemsToGrants(db *gorm.DB, grantIDByModel map[int]int) error {
 	if !db.Migrator().HasTable("group_items") || !hasPhysicalColumn(db, "group_items", "channel_model_id") {
 		return nil
@@ -218,7 +229,7 @@ func migrateGroupItemsToGrants(db *gorm.DB, grantIDByModel map[int]int) error {
 		return fmt.Errorf("failed to read legacy group_items: %w", err)
 	}
 
-	items := make([]model.GroupItem, 0, len(legacyItems))
+	items := make([]groupItemV11, 0, len(legacyItems))
 	discardedIDs := make([]int, 0)
 	seen := make(map[[2]int]struct{}, len(legacyItems))
 	for _, item := range legacyItems {
@@ -229,7 +240,7 @@ func migrateGroupItemsToGrants(db *gorm.DB, grantIDByModel map[int]int) error {
 			continue
 		}
 		seen[itemKey] = struct{}{}
-		items = append(items, model.GroupItem{
+		items = append(items, groupItemV11{
 			ID:             item.ID,
 			GroupID:        item.GroupID,
 			ChannelGrantID: grantID,
@@ -237,10 +248,10 @@ func migrateGroupItemsToGrants(db *gorm.DB, grantIDByModel map[int]int) error {
 		})
 	}
 
-	if err := db.Migrator().DropTable(&model.GroupItem{}); err != nil {
+	if err := db.Migrator().DropTable(&groupItemV11{}); err != nil {
 		return fmt.Errorf("failed to drop legacy group_items: %w", err)
 	}
-	if err := db.AutoMigrate(&model.GroupItem{}); err != nil {
+	if err := db.AutoMigrate(&groupItemV11{}); err != nil {
 		return fmt.Errorf("failed to create group_items: %w", err)
 	}
 	if len(items) > 0 {

@@ -66,7 +66,7 @@
                 },
                 "group": {
                     "all": "全部分组",
-                    "withMembers": "有成员",
+                    "withMembers": "有渠道",
                     "empty": "空分组"
                 },
                 "model": {
@@ -196,14 +196,17 @@
                 "expireAt": "过期日期",
                 "selectDate": "选择日期",
                 "neverExpire": "永不过期",
-                "supportedModels": "支持的模型",
-                "noModels": "暂无可选模型",
-                "modelsHint": "不选择则为无限制",
+                "supportedModels": "限定模型",
+                "noModels": "所选分组暂无可用模型",
+                "modelsHint": "不选择则可使用分组内全部模型",
                 "enabled": "是否启用",
                 "cancel": "取消",
                 "create": "创建",
                 "save": "保存",
-                "confirm": "确认"
+                "confirm": "确认",
+                "group": "分组",
+                "groupPlaceholder": "选择分组",
+                "groupModelCount": "{count} 个模型"
             },
             "stats": {
                 "noData": "暂无统计数据",
@@ -307,17 +310,20 @@
             "createFailed": "创建失败",
             "updated": "更新成功",
             "updateFailed": "更新失败",
-            "deleted": "删除成功"
+            "deleted": "删除成功",
+            "deleteFailed": "删除失败"
         },
         "create": {
             "submit": "创建",
             "submitting": "创建中..."
         },
         "card": {
-            "empty": "暂无规则",
-            "activate": "设为活动项",
+            "empty": "暂无渠道",
             "cooling": "冷却 {seconds}s",
-            "affinity": "亲和 {seconds}s"
+            "affinity": "亲和 {seconds}s",
+            "channelDisabled": "已禁用",
+            "modelCount": "{count} 个模型",
+            "summary": "{channels} 个渠道 · {models} 个可用模型"
         },
         "detail": {
             "actions": {
@@ -328,28 +334,27 @@
         },
         "form": {
             "name": "分组名称",
-            "mode": "路由模式",
-            "modeHint": "手动固定选中成员；故障转移按成员顺序并在失败时切换",
-            "manual": "手动",
-            "failover": "故障转移",
-            "members": "成员",
+            "members": "渠道",
             "relay": "路由策略",
             "retryCount": "总尝试次数",
-            "retryCountHint": "单个成员包含首次请求的总尝试次数",
+            "retryCountHint": "同一渠道凭据包含首次请求的总尝试次数",
             "retryInterval": "重试间隔（秒）",
-            "retryIntervalHint": "同一成员相邻两次尝试的等待时间",
+            "retryIntervalHint": "同一渠道凭据相邻两次尝试的等待时间",
             "nonStreamTimeout": "非流式超时（秒）",
             "nonStreamTimeoutHint": "等待完整非流式响应的最长时间",
             "streamTimeout": "流式首事件超时（秒）",
             "streamTimeoutHint": "等待首个有效流事件的最长时间",
             "cooldown": "冷却时间（秒）",
-            "cooldownHint": "成员重试耗尽后暂停使用的时间",
+            "cooldownHint": "渠道凭据重试耗尽后暂停使用的时间",
             "affinity": "故障切换亲和时间（秒）",
-            "affinityHint": "备用成员首次请求成功后继续使用该成员的时间",
-            "items": "成员顺序",
-            "addItem": "添加模型",
-            "autoAdd": "自动添加",
-            "clear": "清空"
+            "affinityHint": "切换到备用渠道并成功后继续使用它的时间",
+            "items": "渠道顺序",
+            "addItem": "添加渠道",
+            "clear": "清空",
+            "nameHint": "API Key 绑定到分组；客户端用真实模型 ID 请求，在分组内的渠道里按顺序故障转移",
+            "description": "说明",
+            "addAll": "全部添加",
+            "noChannels": "暂无渠道"
         }
     },
     "model": {
@@ -399,23 +404,17 @@
             "unknownModel": "未知模型",
             "detailUnavailable": "正文内容不可用",
             "requestContent": "请求体",
-            "group": "分组",
-            "groupUnavailable": "当前请求模型没有对应分组",
-            "noGroupItems": "当前分组没有可用渠道",
-            "channelChanged": "渠道已切换",
-            "channelCleared": "已取消渠道选择",
-            "channelChangeFailed": "渠道切换失败",
+            "group": "候选渠道",
+            "groupUnavailable": "该请求的分组已不存在",
+            "noGroupItems": "分组内没有提供该模型的渠道",
             "responseContent": "响应内容",
             "noRequestContent": "(无请求内容)",
             "noResponseContent": "(无响应内容)",
             "tokens": "Token",
             "retryIndex": "重试 {index}",
             "retryDetails": "重试详情",
-            "stopRound": "取消当前轮次",
-            "stopFailed": "取消当前轮次失败",
             "cancelRequest": "取消当前请求",
             "cancelFailed": "取消当前请求失败",
-            "waitingChannelSelection": "正在等待选择渠道",
             "waitingResponse": "正在等待上游响应",
             "responseStreaming": "上游已响应，流式传输正在进行"
         }
@@ -430,7 +429,8 @@
             "toast": {
                 "enabled": "渠道已启用",
                 "disabled": "渠道已禁用"
-            }
+            },
+            "noProtocol": "暂无授权协议"
         },
         "stats": {
             "totalRequests": "总请求",

@@ -15,7 +15,8 @@ export interface APIKey {
     enabled: boolean;
     expire_at?: number; // Unix 时间戳（秒），不传表示永不过期
     max_cost?: number; // 不传表示无限制
-    supported_models: string[]; // 允许访问的分组名称，空数组表示不限制
+    group_id: number; // 所属分组 ID，0 表示归属 default 分组
+    supported_models: string[]; // 在所属分组内进一步限定的模型名称，空数组表示不限制
 }
 
 /**

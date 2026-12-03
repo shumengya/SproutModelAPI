@@ -33,10 +33,15 @@ func APIKeyAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var apiKey string
 
+		// Gemini 客户端用 x-goog-api-key 头或 ?key= 查询参数传凭据, 其余协议用 x-api-key 或 Bearer。
 		if key := c.Request.Header.Get("x-api-key"); key != "" {
+			apiKey = key
+		} else if key := c.Request.Header.Get("x-goog-api-key"); key != "" {
 			apiKey = key
 		} else if authorization := c.Request.Header.Get("Authorization"); authorization != "" {
 			apiKey = strings.TrimPrefix(authorization, "Bearer ")
+		} else if key := c.Query("key"); key != "" {
+			apiKey = key
 		}
 
 		if apiKey == "" {
@@ -69,6 +74,7 @@ func APIKeyAuth() gin.HandlerFunc {
 		}
 		c.Set("supported_models", apiKeyObj.SupportedModels)
 		c.Set("api_key_id", apiKeyObj.ID)
+		c.Set("api_key_group_id", apiKeyObj.GroupID)
 		c.Next()
 	}
 }

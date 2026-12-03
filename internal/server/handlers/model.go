@@ -52,17 +52,51 @@ func init() {
 			router.NewRoute("/models", http.MethodGet).
 				Handle(getModelList),
 		)
+	router.NewGroupRouter("/v1beta").
+		Use(middleware.APIKeyAuth()).
+		AddRoute(
+			router.NewRoute("/models", http.MethodGet).
+				Handle(getGeminiModelList),
+		)
+}
+
+// apiKeyModels 返回 API Key 可用的模型: 所属分组当前可转发的模型, 再按 Key 自身的模型白名单筛选。
+// 分组不存在时给空列表: 该 Key 的转发请求同样会被拒绝, 列表与转发口径一致。
+func apiKeyModels(groupID int, allowed []string) []string {
+	group, err := op.GroupOfAPIKey(groupID)
+	if err != nil {
+		return []string{}
+	}
+	if len(allowed) == 0 {
+		return group.Models
+	}
+	return lo.Filter(group.Models, func(m string, _ int) bool {
+		return lo.Contains(allowed, m)
+	})
+}
+
+// contextAPIKeyModels 按 APIKeyAuth 写入上下文的分组与白名单取可用模型。
+func contextAPIKeyModels(c *gin.Context) []string {
+	allowed, _ := c.Get("supported_models")
+	names, _ := allowed.([]string)
+	return apiKeyModels(c.GetInt("api_key_group_id"), names)
+}
+
+// getGeminiModelList 以 Gemini 原生格式返回可用模型, 供 Gemini SDK 列模型使用。
+func getGeminiModelList(c *gin.Context) {
+	models := make([]gin.H, 0)
+	for _, m := range contextAPIKeyModels(c) {
+		models = append(models, gin.H{
+			"name":                       "models/" + m,
+			"displayName":                m,
+			"supportedGenerationMethods": []string{"generateContent", "streamGenerateContent"},
+		})
+	}
+	c.JSON(http.StatusOK, gin.H{"models": models})
 }
 
 func getModelList(c *gin.Context) {
-	models := op.GroupListModel()
-	if allowed, ok := c.Get("supported_models"); ok {
-		if names, _ := allowed.([]string); len(names) > 0 {
-			models = lo.Filter(models, func(m string, _ int) bool {
-				return lo.Contains(names, m)
-			})
-		}
-	}
+	models := contextAPIKeyModels(c)
 
 	if c.GetHeader("x-api-key") != "" {
 		var anthropicModels []model.AnthropicModel

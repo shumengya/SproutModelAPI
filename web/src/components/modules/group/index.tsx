@@ -4,6 +4,7 @@ import { useTranslations } from 'use-intl';
 import { GroupCard } from './Card';
 import { CreateDialogContent } from './Create';
 import { useRuntimeClock } from './MemberStatus';
+import { latestRouteDeadline } from './runtime';
 import { useGroupList } from '@/api/group';
 import { PageActions, usePageActionsStore } from '@/components/common/PageActions';
 import { VirtualizedGrid } from '@/components/common/VirtualizedGrid';
@@ -48,7 +49,7 @@ export function GroupActions() {
 // Group 渲染分组列表正文。
 export function Group() {
     const { data: groups } = useGroupList(true, true);
-    const runtimeNow = useRuntimeClock(groups);
+    const runtimeNow = useRuntimeClock(latestRouteDeadline((groups ?? []).flatMap((group) => group.runtime)));
     const searchTerm = usePageActionsStore((state) => state.searchTerms.group || '');
     const sortOrder = usePageActionsStore((state) => state.sortOrders.group === 'desc' ? 'desc' : 'asc');
     const filter = usePageActionsStore((state) => state.groupFilter);
@@ -77,10 +78,8 @@ export function Group() {
             estimateItemHeight={520}
             getItemKey={(group) => group.id}
             renderItem={(group) => {
-                let deadline = group.runtime.affinity_until;
-                for (const cooldownUntil of Object.values(group.runtime.cooldowns)) {
-                    deadline = Math.max(deadline, cooldownUntil);
-                }
+                // 已过全部截止时间的分组传入定值, 让 memo 的卡片不随全局时钟每秒重渲染。
+                const deadline = latestRouteDeadline(group.runtime);
                 return <GroupCard group={group} now={deadline > runtimeNow ? runtimeNow : deadline} />;
             }}
         />

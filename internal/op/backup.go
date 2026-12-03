@@ -12,8 +12,12 @@ import (
 )
 
 // 渠道拆分为渠道, 凭据, 模型与渠道授权后导出结构变化, 版本随之递增;
-// 版本 5 起 api_keys.supported_models 由逗号分隔字符串改为 JSON 数组。
-const dbDumpVersion = 5
+// 版本 5 起 api_keys.supported_models 由逗号分隔字符串改为 JSON 数组;
+// 版本 6 起分组由"模型别名 -> 授权成员"改为"分组 -> 渠道", api_keys 增加 group_id。
+const dbDumpVersion = 6
+
+// legacyGroupDumpVersion 是分组仍为旧结构的最后一个转储版本; 导入时丢弃其分组, 其余数据照常导入。
+const legacyGroupDumpVersion = 5
 
 // DBExportAll 导出完整数据库内容，包括所有统计数据。
 func DBExportAll(ctx context.Context) (*model.DBDump, error) {
@@ -73,8 +77,13 @@ func DBImportIncremental(ctx context.Context, dump *model.DBDump) (*model.DBImpo
 		return nil, fmt.Errorf("empty dump")
 	}
 
-	if dump.Version != 0 && dump.Version != dbDumpVersion {
+	if dump.Version != 0 && dump.Version != dbDumpVersion && dump.Version != legacyGroupDumpVersion {
 		return nil, fmt.Errorf("unsupported dump version: %d", dump.Version)
+	}
+	// 旧分组项引用的是渠道授权而非渠道, 套进新结构只会得到 channel_id 为 0 的坏行; 旧 Key 的 group_id 缺省为 0, 自然归入 default。
+	if dump.Version == legacyGroupDumpVersion {
+		dump.Groups = nil
+		dump.GroupItems = nil
 	}
 
 	// 导入也是写入边界, 渠道配置须与接口提交走同一套规范化: 手改过的备份文件同样可能带空白,
