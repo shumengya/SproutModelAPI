@@ -1,10 +1,12 @@
 <div align="center">
 
-<img src="web/public/logo.svg" alt="Octopus Logo" width="120" height="120">
+<img src="web/public/logo.svg" alt="SproutModelAPI Logo" width="120" height="120">
 
-### Octopus
+### SproutModelAPI · 萌芽中转网关
 
-**为个人打造的简单、美观、优雅的 LLM API 聚合服务**
+**为个人打造的简单、美观、优雅的 LLM API 中转网关**
+
+基于 [bestruirui/octopus](https://github.com/bestruirui/octopus) 魔改：渠道 → 分组 → 模型 ID 的中转站分组方式，新增 Google Gemini 协议
 
 简体中文 | [English](README.md)
 
@@ -25,7 +27,8 @@
 ## ✨ 特性
 
 - 🔀 **多渠道聚合** - 支持接入多个 LLM 供应商渠道，统一管理
-- 🔄 **协议互转** - 支持 OpenAI Chat / OpenAI Responses / Anthropic 三种 API 格式互相转换
+- 🔄 **协议互转** - 支持 OpenAI Chat / OpenAI Responses / Anthropic / Gemini 四种 API 格式互相转换
+- 🗂️ **中转站分组** - 分组包含若干渠道，API Key 绑定分组，客户端直接用真实模型 ID 请求
 - 💰 **价格同步** - 自动更新模型价格
 - 🔃 **模型同步** - 自动与渠道同步可用模型列表，省心省力
 - 🛡️ **自动故障转移** - 上游渠道发生故障时自动切换到可用渠道
@@ -39,29 +42,7 @@
 
 ## 🚀 快速开始
 
-### 🐳 Docker 运行
-
-直接运行
-
-```bash
-docker run -d --name octopus -v /path/to/data:/app/data -p 8080:8080 bestrui/octopus
-```
-
-或者使用 docker compose 运行
-
-```bash
-wget https://raw.githubusercontent.com/bestruirui/octopus/refs/heads/master/docker-compose.yml
-docker compose up -d
-```
-
-
-### 📦 从 Release 下载
-
-从 [Releases](https://github.com/bestruirui/octopus/releases) 下载对应平台的二进制文件，然后运行：
-
-```bash
-./octopus start
-```
+> 💡 本魔改版没有发布 Docker 镜像和 Release，请从源码构建。原版镜像 `bestrui/octopus` 与原版 Release 不包含这里的改动。
 
 ### 🛠️ 源码运行
 
@@ -169,7 +150,7 @@ http://localhost:5173
 
 **环境变量：**
 
-所有配置项均可通过环境变量覆盖，格式为 `OCTOPUS_` + 配置路径（用 `_` 连接）：
+所有配置项均可通过环境变量覆盖，格式为 `OCTOPUS_` + 配置路径（用 `_` 连接；为兼容已有部署，前缀沿用原项目名）：
 
 | 环境变量 | 对应配置项 |
 |----------|-----------|
@@ -178,7 +159,6 @@ http://localhost:5173
 | `OCTOPUS_DATABASE_TYPE` | `database.type` |
 | `OCTOPUS_DATABASE_PATH` | `database.path` |
 | `OCTOPUS_LOG_LEVEL` | `log.level` |
-| `OCTOPUS_GITHUB_PAT` | 用于获取最新版本时的速率限制(可选) |
 
 
 ## 📸 界面预览
@@ -249,7 +229,7 @@ http://localhost:5173
 | OpenAI Chat | `/v1/chat/completions` | `https://api.openai.com` | `https://api.openai.com/v1/chat/completions` |
 | OpenAI Responses | `/v1/responses` | `https://api.openai.com` | `https://api.openai.com/v1/responses` |
 | Anthropic | `/v1/messages` | `https://api.anthropic.com` | `https://api.anthropic.com/v1/messages` |
-| Gemini | `/v1beta/models/:model:generateContent` | `https://generativelanguage.googleapis.com` | `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent` |
+| Gemini | `{Gemini 路径}/models/:model:generateContent`，Gemini 路径默认 `/v1beta` | `https://generativelanguage.googleapis.com` | `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent` |
 
 > 💡 **提示**：Base URL 无需包含 `/v1`、`/v1beta` 或具体的 API 端点路径，程序会自动处理。
 
@@ -257,14 +237,17 @@ http://localhost:5173
 
 ### 📁 分组管理
 
-分组用于将多个渠道聚合为一个统一的对外模型名称。
+分组采用中转站常见的 **渠道 → 分组 → 模型 ID** 结构（与 new-api、sub2api 一致）。
 
 **核心概念：**
 
-- **分组名称** 即程序对外暴露的模型名称
-- 调用 API 时，将请求中的 `model` 参数设置为分组名称即可
+- 一个分组包含若干渠道，渠道按拖拽顺序排列优先级
+- 每个 API Key 绑定一个分组，未指定时归属 `default` 分组；新建的渠道会自动加入 `default`
+- 客户端直接用上游的真实模型 ID 请求，程序在 Key 所属分组的渠道里找提供该模型的渠道，按优先级故障转移
+- `/v1/models` 只返回 Key 所属分组当前可用的模型
+- `default` 分组不能删除或改名；仍被 Key 绑定的分组不能删除
 
-> 💡 **示例**：创建分组名称为 `gpt-4o`，将多个供应商的 GPT-4o 渠道加入该分组，即可通过统一的 `model: gpt-4o` 访问所有渠道。
+> 💡 **示例**：建 `vip` 分组并放入官方渠道，`default` 分组放便宜的中转渠道；给不同用户发绑定不同分组的 Key，他们都用 `model: gpt-4o` 请求，走的却是各自分组里的渠道。
 
 ---
 
@@ -318,12 +301,26 @@ client = OpenAI(
     api_key="sk-octopus-P48ROljwJmWBYVARjwQM8Nkiezlg7WOrXXOWDYY8TI5p9Mzg", 
 )
 completion = client.chat.completions.create(
-    model="octopus-openai",  // 填写正确的分组名称
+    model="gpt-4o",  # 填写 Key 所属分组里可用的真实模型 ID
     messages = [
         {"role": "user", "content": "Hello"},
     ],
 )
 print(completion.choices[0].message.content)
+```
+
+### Gemini SDK
+
+```python
+from google import genai
+from google.genai import types
+
+client = genai.Client(
+    api_key="sk-octopus-P48ROljwJmWBYVARjwQM8Nkiezlg7WOrXXOWDYY8TI5p9Mzg",
+    http_options=types.HttpOptions(base_url="http://127.0.0.1:8080"),
+)
+response = client.models.generate_content(model="gemini-2.5-flash", contents="Hello")
+print(response.text)
 ```
 
 ### Claude Code
@@ -337,11 +334,11 @@ print(completion.choices[0].message.content)
     "ANTHROPIC_AUTH_TOKEN": "sk-octopus-",
     "API_TIMEOUT_MS": "3000000",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-    "ANTHROPIC_MODEL": "octopus-sonnet-4-5",
-    "ANTHROPIC_SMALL_FAST_MODEL": "octopus-haiku-4-5",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "octopus-sonnet-4-5",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "octopus-sonnet-4-5",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "octopus-haiku-4-5"
+    "ANTHROPIC_MODEL": "claude-sonnet-4-5",
+    "ANTHROPIC_SMALL_FAST_MODEL": "claude-haiku-4-5",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-4-5",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-sonnet-4-5",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-4-5"
   }
 }
 ```
@@ -353,12 +350,12 @@ print(completion.choices[0].message.content)
 ```toml
 model = "gpt-5.6-sol"
 model_reasoning_effort = "xhigh"
-model_provider = "octopus"
+model_provider = "sprout"
 preferred_auth_method = "apikey"
 
-[model_providers.octopus]
+[model_providers.sprout]
 base_url = "http://127.0.0.1:8080/v1"
-name = "octopus"
+name = "SproutModelAPI"
 supports_websockets = false
 requires_openai_auth = true
 wire_api = "responses"

@@ -1,10 +1,12 @@
 <div align="center">
 
-<img src="web/public/logo.svg" alt="Octopus Logo" width="120" height="120">
+<img src="web/public/logo.svg" alt="SproutModelAPI Logo" width="120" height="120">
 
-### Octopus
+### SproutModelAPI
 
-**A Simple, Beautiful, and Elegant LLM API Aggregation Service for Individuals**
+**A Simple, Beautiful, and Elegant LLM API Relay Gateway for Individuals**
+
+A modified fork of [bestruirui/octopus](https://github.com/bestruirui/octopus): relay-style channel → group → model ID routing, plus the Google Gemini protocol
 
  English | [简体中文](README_zh.md)
 
@@ -25,7 +27,8 @@
 ## ✨ Features
 
 - 🔀 **Multi-Channel Aggregation** - Connect multiple LLM provider channels with unified management
-- 🔄 **Protocol Conversion** - Seamless conversion between OpenAI Chat / OpenAI Responses / Anthropic API formats
+- 🔄 **Protocol Conversion** - Seamless conversion between OpenAI Chat / OpenAI Responses / Anthropic / Gemini API formats
+- 🗂️ **Relay-Style Groups** - A group holds channels, API keys are bound to a group, and clients request real model IDs
 - 💰 **Price Sync** - Automatic model pricing updates
 - 🔃 **Model Sync** - Automatic synchronization of available model lists with channels
 - 🛡️ **Automatic Failover** - Automatically switches to an available channel when an upstream channel fails
@@ -39,29 +42,7 @@
 
 ## 🚀 Quick Start
 
-### 🐳 Docker
-
-Run directly:
-
-```bash
-docker run -d --name octopus -v /path/to/data:/app/data -p 8080:8080 bestrui/octopus
-```
-
-Or use docker compose:
-
-```bash
-wget https://raw.githubusercontent.com/bestruirui/octopus/refs/heads/master/docker-compose.yml
-docker compose up -d
-```
-
-
-### 📦 Download from Release
-
-Download the binary for your platform from [Releases](https://github.com/bestruirui/octopus/releases), then run:
-
-```bash
-./octopus start
-```
+> 💡 This fork has no published Docker image or Release; build it from source. The upstream image `bestrui/octopus` and upstream releases do not include these changes.
 
 ### 🛠️ Build from Source
 
@@ -178,7 +159,6 @@ All configuration options can be overridden via environment variables using the 
 | `OCTOPUS_DATABASE_TYPE` | `database.type` |
 | `OCTOPUS_DATABASE_PATH` | `database.path` |
 | `OCTOPUS_LOG_LEVEL` | `log.level` |
-| `OCTOPUS_GITHUB_PAT` | For rate limiting when getting the latest version (optional) |
 
 ## 📸 Screenshots
 
@@ -248,7 +228,7 @@ The program automatically appends the API version and endpoint path based on the
 | OpenAI Chat | `/v1/chat/completions` | `https://api.openai.com` | `https://api.openai.com/v1/chat/completions` |
 | OpenAI Responses | `/v1/responses` | `https://api.openai.com` | `https://api.openai.com/v1/responses` |
 | Anthropic | `/v1/messages` | `https://api.anthropic.com` | `https://api.anthropic.com/v1/messages` |
-| Gemini | `/v1beta/models/:model:generateContent` | `https://generativelanguage.googleapis.com` | `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent` |
+| Gemini | `{Gemini path}/models/:model:generateContent`, Gemini path defaults to `/v1beta` | `https://generativelanguage.googleapis.com` | `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent` |
 
 > 💡 **Tip**: The Base URL does not need to include `/v1`, `/v1beta`, or a specific API endpoint path - the program handles them automatically.
 
@@ -256,14 +236,17 @@ The program automatically appends the API version and endpoint path based on the
 
 ### 📁 Group Management
 
-Groups aggregate multiple channels into a unified external model name.
+Groups follow the common relay structure **channel → group → model ID** (the same as new-api and sub2api).
 
 **Core Concepts:**
 
-- **Group name** is the model name exposed by the program
-- When calling the API, set the `model` parameter to the group name
+- A group holds channels, ordered by drag-and-drop priority
+- Each API key is bound to one group; keys without a group belong to `default`, and new channels join `default` automatically
+- Clients request the real upstream model ID; the program finds channels in the key's group that provide it and fails over by priority
+- `/v1/models` only returns the models currently available in the key's group
+- The `default` group cannot be deleted or renamed; a group still bound to keys cannot be deleted
 
-> 💡 **Example**: Create a group named `gpt-4o`, add multiple providers' GPT-4o channels to it, then access all channels via a unified `model: gpt-4o`.
+> 💡 **Example**: Put official channels in a `vip` group and cheaper relay channels in `default`. Users holding keys bound to different groups all request `model: gpt-4o`, but each is served by the channels of their own group.
 
 ---
 
@@ -316,12 +299,26 @@ client = OpenAI(
     api_key="sk-octopus-P48ROljwJmWBYVARjwQM8Nkiezlg7WOrXXOWDYY8TI5p9Mzg", 
 )
 completion = client.chat.completions.create(
-    model="octopus-openai",  # Use the correct group name
+    model="gpt-4o",  # A real model ID available in the key's group
     messages = [
         {"role": "user", "content": "Hello"},
     ],
 )
 print(completion.choices[0].message.content)
+```
+
+### Gemini SDK
+
+```python
+from google import genai
+from google.genai import types
+
+client = genai.Client(
+    api_key="sk-octopus-P48ROljwJmWBYVARjwQM8Nkiezlg7WOrXXOWDYY8TI5p9Mzg",
+    http_options=types.HttpOptions(base_url="http://127.0.0.1:8080"),
+)
+response = client.models.generate_content(model="gemini-2.5-flash", contents="Hello")
+print(response.text)
 ```
 
 ### Claude Code
@@ -335,11 +332,11 @@ Edit `~/.claude/settings.json`
     "ANTHROPIC_AUTH_TOKEN": "sk-octopus-P48ROljwJmWBYVARjwQM8Nkiezlg7WOrXXOWDYY8TI5p9Mzg",
     "API_TIMEOUT_MS": "3000000",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-    "ANTHROPIC_MODEL": "octopus-sonnet-4-5",
-    "ANTHROPIC_SMALL_FAST_MODEL": "octopus-haiku-4-5",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "octopus-sonnet-4-5",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "octopus-sonnet-4-5",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "octopus-haiku-4-5"
+    "ANTHROPIC_MODEL": "claude-sonnet-4-5",
+    "ANTHROPIC_SMALL_FAST_MODEL": "claude-haiku-4-5",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-4-5",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-sonnet-4-5",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-4-5"
   }
 }
 ```
@@ -351,12 +348,12 @@ Edit `~/.codex/config.toml`
 ```toml
 model = "gpt-5.6-sol"
 model_reasoning_effort = "xhigh"
-model_provider = "octopus"
+model_provider = "sprout"
 preferred_auth_method = "apikey"
 
-[model_providers.octopus]
+[model_providers.sprout]
 base_url = "http://127.0.0.1:8080/v1"
-name = "octopus"
+name = "SproutModelAPI"
 supports_websockets = false
 requires_openai_auth = true
 wire_api = "responses"

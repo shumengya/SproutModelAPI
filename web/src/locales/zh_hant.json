@@ -82,7 +82,8 @@
             "success": "複製成功",
             "failed": "複製失敗",
             "noContent": "無可複製內容"
-        }
+        },
+        "appName": "萌芽中轉網關"
     },
     "home": {
         "metric": {

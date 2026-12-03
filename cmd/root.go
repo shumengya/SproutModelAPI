@@ -8,7 +8,7 @@ import (
 )
 
 var rootCmd = &cobra.Command{
-	Use:   conf.APP_NAME,
+	Use:   conf.APP_BINARY,
 	Short: conf.APP_DESC,
 }
 

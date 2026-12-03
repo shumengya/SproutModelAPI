@@ -20,6 +20,7 @@ type LoginMode = 'user' | 'apikey';
 // LoginForm 渲染用户密码和 API Key 两种登录表单。
 export function LoginForm() {
   const t = useTranslations('login')
+  const tCommon = useTranslations('common')
   const [mode, setMode] = useState<LoginMode>('user')
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
@@ -62,7 +63,7 @@ export function LoginForm() {
       <div className="w-full max-w-sm space-y-8">
         <header className="flex flex-col items-center gap-3">
           <Logo size={48} />
-          <h1 className="text-2xl font-bold">Octopus</h1>
+          <h1 className="text-2xl font-bold">{tCommon('appName')}</h1>
         </header>
 
         <Tabs value={mode} onValueChange={handleModeChange}>
