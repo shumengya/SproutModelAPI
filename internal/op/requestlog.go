@@ -48,3 +48,22 @@ func RequestLogDeleteBefore(ctx context.Context, cutoff time.Time) (int64, error
 func RequestLogClear(ctx context.Context) error {
 	return db.GetDB().WithContext(ctx).Where("1 = 1").Delete(&model.RequestLog{}).Error
 }
+
+// ModelRequestCount 是单个模型在一段时间内的请求数。
+type ModelRequestCount struct {
+	Model string `json:"model"`
+	Count int64  `json:"count"`
+}
+
+// RequestLogModelCounts 按对外模型名统计 since 之后的请求数, 按请求数降序。
+// 取自请求日志摘要: 日志按天清理 (默认保留 30 天), 区间超出保留期时只统计到仍在的部分。
+func RequestLogModelCounts(ctx context.Context, since time.Time) ([]ModelRequestCount, error) {
+	counts := []ModelRequestCount{}
+	err := db.GetDB().WithContext(ctx).Model(&model.RequestLog{}).
+		Select("model, COUNT(*) AS count").
+		Where("started_at >= ?", since).
+		Group("model").
+		Order("count DESC").
+		Scan(&counts).Error
+	return counts, err
+}

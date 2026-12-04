@@ -8,6 +8,20 @@ type StatsMetrics struct {
 	WaitTime       int64   `json:"wait_time" gorm:"bigint"`
 	RequestSuccess int64   `json:"request_success" gorm:"bigint"`
 	RequestFailed  int64   `json:"request_failed" gorm:"bigint"`
+	// 以下各项只在部署了它们的版本之后才开始累计, 更早的数据为 0。
+	CacheReadToken  int64 `json:"cache_read_token" gorm:"bigint;not null;default:0"`  // 输入中命中缓存的 Token, 已含在 InputToken 内。
+	CacheWriteToken int64 `json:"cache_write_token" gorm:"bigint;not null;default:0"` // 输入中写入缓存的 Token, 已含在 InputToken 内。
+	// 首字与输出速度按整个请求计, 只在请求级统计 (总计, 按日, 按小时, API Key) 里累计; 渠道统计的 WaitTime 本就是到首个事件为止。
+	FirstTokenTime  int64 `json:"first_token_time" gorm:"bigint;not null;default:0"`  // 首字延迟之和 (毫秒), 非流式请求取完整响应耗时。
+	FirstTokenCount int64 `json:"first_token_count" gorm:"bigint;not null;default:0"` // 计入 FirstTokenTime 的请求数。
+	StreamTime      int64 `json:"stream_time" gorm:"bigint;not null;default:0"`       // 流式输出阶段 (首字到结束) 耗时之和 (毫秒)。
+	StreamToken     int64 `json:"stream_token" gorm:"bigint;not null;default:0"`      // 计入 StreamTime 的请求的输出 Token 之和, 与 StreamTime 相除即输出速度。
+}
+
+// StatsMetricsColumns 是 StatsMetrics 平铺到各统计表上的列名, 按列更新统计时共用。
+var StatsMetricsColumns = []string{
+	"input_token", "output_token", "input_cost", "output_cost", "wait_time", "request_success", "request_failed",
+	"cache_read_token", "cache_write_token", "first_token_time", "first_token_count", "stream_time", "stream_token",
 }
 
 type StatsTotal struct {
@@ -31,6 +45,20 @@ type StatsAPIKey struct {
 	StatsMetrics
 }
 
+// StatsHour 是按自然小时累计的请求级统计, 供近 24 小时与近 7 天的小时粒度趋势使用。
+// StatsHourly 只有 24 个按钟点复用的槽位, 跨不出一天, 故另建此表; 只保留最近 31 天。
+type StatsHour struct {
+	Hour int64 `json:"hour" gorm:"primaryKey;autoIncrement:false"` // 该小时起点的 Unix 秒, 按本地时区取整点。
+	StatsMetrics
+}
+
+// StatsChannelDaily 是单个渠道按日累计的统计, 口径与渠道累计统计相同 (按轮次计, 失败轮次也算)。
+type StatsChannelDaily struct {
+	ChannelID int    `json:"channel_id" gorm:"primaryKey;autoIncrement:false"`
+	Date      string `json:"date" gorm:"primaryKey"` // 20060102
+	StatsMetrics
+}
+
 // Add aggregates another StatsMetrics into the current one.
 func (s *StatsMetrics) Add(delta StatsMetrics) {
 	s.InputToken += delta.InputToken
@@ -40,4 +68,10 @@ func (s *StatsMetrics) Add(delta StatsMetrics) {
 	s.WaitTime += delta.WaitTime
 	s.RequestSuccess += delta.RequestSuccess
 	s.RequestFailed += delta.RequestFailed
+	s.CacheReadToken += delta.CacheReadToken
+	s.CacheWriteToken += delta.CacheWriteToken
+	s.FirstTokenTime += delta.FirstTokenTime
+	s.FirstTokenCount += delta.FirstTokenCount
+	s.StreamTime += delta.StreamTime
+	s.StreamToken += delta.StreamToken
 }

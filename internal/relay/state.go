@@ -306,6 +306,15 @@ func (r *RequestState) finishLocked(usage *llm.Usage) {
 	r.Cost = metrics.InputCost + metrics.OutputCost
 	r.Duration = time.Since(r.StartedAt)
 	metrics.WaitTime = r.Duration.Milliseconds()
+	// 首字取客户端收到第一个字节的耗时: 流式为首个事件, 非流式就是完整响应; 未提交过响应的请求不计。
+	if firstToken := max(r.FirstTokenDuration, r.ResponseDuration); firstToken > 0 {
+		metrics.FirstTokenTime = firstToken.Milliseconds()
+		metrics.FirstTokenCount = 1
+	}
+	if r.StreamDuration > 0 && usage != nil && usage.CompletionTokens > 0 {
+		metrics.StreamTime = r.StreamDuration.Milliseconds()
+		metrics.StreamToken = usage.CompletionTokens
+	}
 	if r.Status == StatusSuccess {
 		metrics.RequestSuccess = 1
 	} else {
@@ -313,6 +322,7 @@ func (r *RequestState) finishLocked(usage *llm.Usage) {
 	}
 	_ = op.StatsTotalUpdate(metrics)
 	_ = op.StatsHourlyUpdate(metrics)
+	_ = op.StatsHourUpdate(context.Background(), metrics)
 	_ = op.StatsDailyUpdate(context.Background(), metrics)
 	if r.apiKeyID > 0 {
 		_ = op.StatsAPIKeyUpdate(r.apiKeyID, metrics)
@@ -342,14 +352,16 @@ func usageMetrics(modelName string, usage *llm.Usage) model.StatsMetrics {
 		return model.StatsMetrics{}
 	}
 	metrics := model.StatsMetrics{InputToken: usage.PromptTokens, OutputToken: usage.CompletionTokens}
-	price, err := op.LLMGet(modelName)
-	if err != nil {
-		return metrics
-	}
+	// 缓存 Token 与是否定价无关, 先于查价格记下。
 	cachedTokens, writeCachedTokens := int64(0), int64(0)
 	if usage.PromptTokensDetails != nil {
 		cachedTokens = usage.PromptTokensDetails.CachedTokens
 		writeCachedTokens = usage.PromptTokensDetails.WriteCachedTokens
+	}
+	metrics.CacheReadToken, metrics.CacheWriteToken = cachedTokens, writeCachedTokens
+	price, err := op.LLMGet(modelName)
+	if err != nil {
+		return metrics
 	}
 	inputTokens := max(int64(0), usage.PromptTokens-cachedTokens-writeCachedTokens)
 	metrics.InputCost = (float64(inputTokens)*price.Input + float64(cachedTokens)*price.CacheRead + float64(writeCachedTokens)*price.CacheWrite) / 1_000_000

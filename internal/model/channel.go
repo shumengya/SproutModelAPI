@@ -50,6 +50,7 @@ type Channel struct {
 	Keys          []ChannelKey   `json:"-" gorm:"foreignKey:ChannelID;constraint:OnDelete:CASCADE"` // 渠道下的上游凭据; 不出 JSON, 读取走 ChannelDetail。
 	Models        []ChannelModel `json:"-" gorm:"foreignKey:ChannelID;constraint:OnDelete:CASCADE"` // 渠道提供的模型; 不出 JSON, 读取走 ChannelDetail。
 	StatsMetrics                 // 渠道自身的累计统计。
+	LastUsedAt    int64          `json:"last_used_at" gorm:"not null;default:0"` // 最近一轮上游调用结束的 Unix 秒, 0 表示从未使用; 随统计一并落库。
 }
 
 // 渠道凭据的可编辑配置; 名称在渠道内唯一, 整体替换时以它为匹配依据。
@@ -129,6 +130,8 @@ type ChannelStats struct {
 	Enabled      bool                `json:"enabled"`      // 渠道是否可用, 供列表页的开关与过滤使用。
 	Protocols    Protocol            `json:"protocols"`    // 渠道全部授权的协议并集, 即该渠道实际能讲的协议; 卡片据此标注。
 	Models       []ChannelModelStats `json:"models"`       // 该渠道各模型的独立统计, 恒为数组; 长度即渠道的模型个数。
+	LastUsedAt   int64               `json:"last_used_at"` // 最近一轮上游调用结束的 Unix 秒, 0 表示从未使用。
+	Today        StatsMetrics        `json:"today"`        // 该渠道今天的统计。
 	StatsMetrics                     // 渠道自身的累计统计。
 }
 

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -32,6 +34,17 @@ var channelModelStatsNeedUpdateLock sync.Mutex           // 保护渠道模型�
 
 var channelKeyStatsNeedUpdate = make(map[int]struct{}) // 等待持久化的渠道凭据 ID。
 var channelKeyStatsNeedUpdateLock sync.Mutex           // 保护渠道凭据统计累加和待写集合。
+
+var statsHourCache model.StatsHour // 当前小时的累计, 跨小时时先落库再换新。
+var statsHourCacheLock sync.Mutex
+
+// 各渠道今天的累计; 只有当天, 跨日时先把前一天整份落库再清空。
+var channelDailyCache = make(map[int]model.StatsMetrics)
+var channelDailyDate string
+var channelDailyLock sync.Mutex
+
+// statsHourRetention 是按小时统计的保留时长, 界面最多取近 7 天, 多留些余量。
+const statsHourRetention = 31 * 24 * time.Hour
 
 var statsAPIKeyCache = cache.New[int, model.StatsAPIKey](16)
 var statsAPIKeyCacheNeedUpdate = make(map[int]struct{})
@@ -76,7 +89,38 @@ func StatsSaveDB(ctx context.Context) error {
 		restoreStatsDirty(channelIDs, modelIDs, keyIDs, apiKeyIDs)
 		return err
 	}
-	return nil
+	statsHourCacheLock.Lock()
+	hourSnap := statsHourCache
+	statsHourCacheLock.Unlock()
+	if hourSnap.Hour != 0 {
+		if err := db.GetDB().WithContext(ctx).Save(&hourSnap).Error; err != nil {
+			return err
+		}
+	}
+	date, daily := channelDailySnapshot()
+	return saveChannelDaily(ctx, date, daily)
+}
+
+// channelDailySnapshot 复制一份各渠道今天的累计, 落库不持锁。
+func channelDailySnapshot() (string, map[int]model.StatsMetrics) {
+	channelDailyLock.Lock()
+	defer channelDailyLock.Unlock()
+	return channelDailyDate, maps.Clone(channelDailyCache)
+}
+
+// saveChannelDaily 按 (渠道, 日期) 写入整份当日累计, 已有行整行覆盖。
+func saveChannelDaily(ctx context.Context, date string, daily map[int]model.StatsMetrics) error {
+	if date == "" || len(daily) == 0 {
+		return nil
+	}
+	rows := make([]model.StatsChannelDaily, 0, len(daily))
+	for channelID, metrics := range daily {
+		rows = append(rows, model.StatsChannelDaily{ChannelID: channelID, Date: date, StatsMetrics: metrics})
+	}
+	return db.GetDB().WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "channel_id"}, {Name: "date"}},
+		UpdateAll: true,
+	}).Create(&rows).Error
 }
 
 // drainDirtySet 取出并清空一个待写集合。
@@ -150,7 +194,7 @@ func persistStatsSnapshots(
 		}
 		if result := dbConn.Model(&model.Channel{}).
 			Where("id = ?", channel.ID).
-			Select("input_token", "output_token", "input_cost", "output_cost", "wait_time", "request_success", "request_failed").
+			Select(append(slices.Clone(model.StatsMetricsColumns), "last_used_at")).
 			Updates(&channel); result.Error != nil {
 			return result.Error
 		}
@@ -163,7 +207,7 @@ func persistStatsSnapshots(
 		}
 		if result := dbConn.Model(&model.ChannelModel{}).
 			Where("id = ?", channelModel.ID).
-			Select("input_token", "output_token", "input_cost", "output_cost", "wait_time", "request_success", "request_failed").
+			Select(model.StatsMetricsColumns).
 			Updates(&channelModel); result.Error != nil {
 			return result.Error
 		}
@@ -176,7 +220,7 @@ func persistStatsSnapshots(
 		}
 		if result := dbConn.Model(&model.ChannelKey{}).
 			Where("id = ?", channelKey.ID).
-			Select("input_token", "output_token", "input_cost", "output_cost", "wait_time", "request_success", "request_failed").
+			Select(model.StatsMetricsColumns).
 			Updates(&channelKey); result.Error != nil {
 			return result.Error
 		}
@@ -266,6 +310,107 @@ func StatsHourlyUpdate(metrics model.StatsMetrics) error {
 	return nil
 }
 
+// hourStart 返回 t 所在本地整点的 Unix 秒。
+func hourStart(t time.Time) int64 {
+	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), 0, 0, 0, t.Location()).Unix()
+}
+
+// StatsHourUpdate 累加当前小时的请求级统计; 跨入新的小时时先把上一小时落库, 顺带清理过期的小时统计。
+func StatsHourUpdate(ctx context.Context, metrics model.StatsMetrics) error {
+	now := time.Now()
+	current := hourStart(now)
+
+	statsHourCacheLock.Lock()
+	if statsHourCache.Hour == current {
+		statsHourCache.StatsMetrics.Add(metrics)
+		statsHourCacheLock.Unlock()
+		return nil
+	}
+	prev := statsHourCache
+	statsHourCache = model.StatsHour{Hour: current}
+	statsHourCache.StatsMetrics.Add(metrics)
+	statsHourCacheLock.Unlock()
+
+	dbConn := db.GetDB().WithContext(ctx)
+	if prev.Hour != 0 {
+		if err := dbConn.Save(&prev).Error; err != nil {
+			return err
+		}
+	}
+	return dbConn.Where("hour < ?", now.Add(-statsHourRetention).Unix()).Delete(&model.StatsHour{}).Error
+}
+
+// StatsHoursSince 返回 since (Unix 秒) 及之后各小时的统计, 当前小时取内存中的最新值。
+func StatsHoursSince(ctx context.Context, since int64) ([]model.StatsHour, error) {
+	var hours []model.StatsHour
+	if err := db.GetDB().WithContext(ctx).Where("hour >= ?", since).Order("hour").Find(&hours).Error; err != nil {
+		return nil, err
+	}
+	statsHourCacheLock.Lock()
+	current := statsHourCache
+	statsHourCacheLock.Unlock()
+	if current.Hour == 0 || current.Hour < since {
+		return hours, nil
+	}
+	if n := len(hours); n > 0 && hours[n-1].Hour == current.Hour {
+		hours[n-1] = current
+	} else {
+		hours = append(hours, current)
+	}
+	return hours, nil
+}
+
+// channelDailyAdd 累加渠道今天的统计; 跨日时把前一天整份落库后从零开始。
+// 调用方持有 channelStatsNeedUpdateLock, 落库会拖住其他渠道统计的写入, 但一天只发生一次。
+func channelDailyAdd(channelID int, metrics model.StatsMetrics) {
+	today := time.Now().Format("20060102")
+	channelDailyLock.Lock()
+	if channelDailyDate == today {
+		current := channelDailyCache[channelID]
+		current.Add(metrics)
+		channelDailyCache[channelID] = current
+		channelDailyLock.Unlock()
+		return
+	}
+	prevDate, prev := channelDailyDate, channelDailyCache
+	channelDailyDate = today
+	channelDailyCache = map[int]model.StatsMetrics{channelID: metrics}
+	channelDailyLock.Unlock()
+
+	if err := saveChannelDaily(context.Background(), prevDate, prev); err != nil {
+		log.Warnf("save channel daily stats of %s: %v", prevDate, err)
+	}
+}
+
+// ChannelTodayStats 返回各渠道今天的统计; 今天还没有请求的渠道不在其中。
+func ChannelTodayStats() map[int]model.StatsMetrics {
+	date, daily := channelDailySnapshot()
+	if date != time.Now().Format("20060102") {
+		return map[int]model.StatsMetrics{}
+	}
+	return daily
+}
+
+// ChannelDailySince 返回指定渠道 since (20060102) 及之后的每日统计, 今天取内存中的最新值。
+func ChannelDailySince(ctx context.Context, channelID int, since string) ([]model.StatsChannelDaily, error) {
+	var days []model.StatsChannelDaily
+	if err := db.GetDB().WithContext(ctx).Where("channel_id = ? AND date >= ?", channelID, since).Order("date").Find(&days).Error; err != nil {
+		return nil, err
+	}
+	today := time.Now().Format("20060102")
+	metrics, ok := ChannelTodayStats()[channelID]
+	if !ok {
+		return days, nil
+	}
+	todayRow := model.StatsChannelDaily{ChannelID: channelID, Date: today, StatsMetrics: metrics}
+	if n := len(days); n > 0 && days[n-1].Date == today {
+		days[n-1] = todayRow
+	} else {
+		days = append(days, todayRow)
+	}
+	return days, nil
+}
+
 // ChannelModelStatsUpdate 累加渠道模型统计并标记对应模型待持久化。
 func ChannelModelStatsUpdate(channelModelID int, metrics model.StatsMetrics) error {
 	channelModelStatsNeedUpdateLock.Lock()
@@ -303,8 +448,10 @@ func ChannelStatsUpdate(channelID int, metrics model.StatsMetrics) error {
 		return nil
 	}
 	channel.StatsMetrics.Add(metrics)
+	channel.LastUsedAt = time.Now().Unix()
 	channelCache.Set(channelID, channel)
 	channelStatsNeedUpdate[channelID] = struct{}{}
+	channelDailyAdd(channelID, metrics)
 	return nil
 }
 
@@ -399,6 +546,18 @@ func StatsGetDaily(ctx context.Context, since string) ([]model.StatsDaily, error
 	if result.Error != nil {
 		return nil, result.Error
 	}
+	// 库里的今天要等下一次定时落库才更新, 用内存里的最新值替换, 否则今天的数字会滞后几分钟。
+	statsDailyCacheLock.RLock()
+	today := statsDailyCache
+	statsDailyCacheLock.RUnlock()
+	if today.Date == "" || today.Date < since {
+		return statsDaily, nil
+	}
+	if n := len(statsDaily); n > 0 && statsDaily[n-1].Date == today.Date {
+		statsDaily[n-1] = today
+	} else {
+		statsDaily = append(statsDaily, today)
+	}
 	return statsDaily, nil
 }
 
@@ -464,5 +623,54 @@ func statsRefreshCache(ctx context.Context) error {
 	}
 	statsHourlyCacheLock.Unlock()
 
+	if err := seedStatsHours(dbConn, loadedHourly); err != nil {
+		return fmt.Errorf("failed to seed hour stats: %v", err)
+	}
+	current := model.StatsHour{Hour: hourStart(time.Now())}
+	if err := dbConn.Where("hour = ?", current.Hour).Limit(1).Find(&current).Error; err != nil {
+		return fmt.Errorf("failed to get hour stats: %v", err)
+	}
+	statsHourCacheLock.Lock()
+	statsHourCache = current
+	statsHourCacheLock.Unlock()
+
+	var todayChannels []model.StatsChannelDaily
+	if err := dbConn.Where("date = ?", today).Find(&todayChannels).Error; err != nil {
+		return fmt.Errorf("failed to get channel daily stats: %v", err)
+	}
+	channelDailyLock.Lock()
+	channelDailyDate = today
+	channelDailyCache = make(map[int]model.StatsMetrics, len(todayChannels))
+	for _, row := range todayChannels {
+		channelDailyCache[row.ChannelID] = row.StatsMetrics
+	}
+	channelDailyLock.Unlock()
+
 	return nil
+}
+
+// seedStatsHours 在小时统计表为空时 (刚升级到有此表的版本), 用 24 个钟点槽位里今天与昨天的数据回填,
+// 使近 24 小时的趋势升级后立刻有数据。槽位按钟点复用, 只能还原最近 24 小时。
+func seedStatsHours(dbConn *gorm.DB, slots []model.StatsHourly) error {
+	var count int64
+	if err := dbConn.Model(&model.StatsHour{}).Count(&count).Error; err != nil || count > 0 {
+		return err
+	}
+	now := time.Now()
+	rows := make([]model.StatsHour, 0, len(slots))
+	for _, slot := range slots {
+		day, err := time.ParseInLocation("20060102", slot.Date, now.Location())
+		if err != nil {
+			continue
+		}
+		start := time.Date(day.Year(), day.Month(), day.Day(), slot.Hour, 0, 0, 0, now.Location())
+		if start.After(now) || now.Sub(start) >= 24*time.Hour {
+			continue
+		}
+		rows = append(rows, model.StatsHour{Hour: start.Unix(), StatsMetrics: slot.StatsMetrics})
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	return dbConn.Create(&rows).Error
 }

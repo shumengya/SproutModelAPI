@@ -53,6 +53,7 @@ func ChannelStatsList() []model.ChannelStats {
 		}
 	}
 	stats := make([]model.ChannelStats, 0, channelCache.Len())
+	today := ChannelTodayStats()
 	for _, channel := range channelCache.GetAll() {
 		models := modelsByChannel[channel.ID]
 		if models == nil {
@@ -65,6 +66,8 @@ func ChannelStatsList() []model.ChannelStats {
 			Enabled:      channel.Enabled,
 			Protocols:    protocolsByChannel[channel.ID],
 			Models:       models,
+			LastUsedAt:   channel.LastUsedAt,
+			Today:        today[channel.ID],
 			StatsMetrics: channel.StatsMetrics,
 		})
 	}
@@ -135,6 +138,7 @@ func ChannelUpdate(detail *model.ChannelDetail, ctx context.Context) (*model.Cha
 	channel := model.Channel{ID: detail.ID, ChannelConfig: detail.ChannelConfig}
 	if cached, ok := channelCache.Get(detail.ID); ok {
 		channel.StatsMetrics = cached.StatsMetrics
+		channel.LastUsedAt = cached.LastUsedAt
 	}
 	channelCache.Set(detail.ID, channel)
 	channelStatsNeedUpdateLock.Unlock()
@@ -274,6 +278,13 @@ func ChannelDel(id int, ctx context.Context) error {
 	channelCache.Del(id)
 	delete(channelStatsNeedUpdate, id)
 	channelStatsNeedUpdateLock.Unlock()
+	channelDailyLock.Lock()
+	delete(channelDailyCache, id)
+	channelDailyLock.Unlock()
+	// 每日统计没有外键可级联, 随渠道一并删除。
+	if err := db.GetDB().WithContext(ctx).Where("channel_id = ?", id).Delete(&model.StatsChannelDaily{}).Error; err != nil {
+		return fmt.Errorf("failed to delete channel daily stats: %w", err)
+	}
 
 	channelKeyStatsNeedUpdateLock.Lock()
 	for _, channelKey := range channelKeyCache.GetAll() {

@@ -38,6 +38,10 @@ func init() {
 				Handle(listChannelStats),
 		).
 		AddRoute(
+			router.NewRoute("/daily/:id", http.MethodGet).
+				Handle(getChannelDaily),
+		).
+		AddRoute(
 			router.NewRoute("/create", http.MethodPost).
 				Handle(createChannel),
 		).
@@ -120,6 +124,25 @@ func getChannelDetail(c *gin.Context) {
 // 不带整份配置: 统计每次转发都在变, 界面按更短的间隔刷新它, 而路径, 代理与凭据明文只在编辑时用得上。
 func listChannelStats(c *gin.Context) {
 	resp.Success(c, op.ChannelStatsList())
+}
+
+// channelDailyDays 是渠道每日统计一次返回的天数, 含今天。
+const channelDailyDays = 30
+
+// getChannelDaily 返回单个渠道近 30 天 (含今天) 的每日统计, 没有请求的日子不出现。
+func getChannelDaily(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		resp.Error(c, http.StatusBadRequest, resp.ErrInvalidParam)
+		return
+	}
+	since := time.Now().AddDate(0, 0, -(channelDailyDays - 1)).Format("20060102")
+	days, err := op.ChannelDailySince(c.Request.Context(), id, since)
+	if err != nil {
+		resp.Error(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	resp.Success(c, days)
 }
 
 func createChannel(c *gin.Context) {
