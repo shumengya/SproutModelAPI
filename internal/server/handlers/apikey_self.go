@@ -11,23 +11,24 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// GET /v1/key 让持有者用密钥本身查询它的额度与用量, 类似 OpenRouter 的 GET /api/v1/key。
+// GET /v1/usage 让持有者用密钥本身查询它的额度与用量, 路径与 OpenCode Go 等订阅服务的用量查询接口一致。
 // 只挂 APIKeyAuth、不挂 APIKeyLimit: 周期额度用尽时仍能查到何时重置, 查询也不占并发、不计入 RPM。
 func init() {
 	router.NewGroupRouter("/v1").
 		Use(middleware.APIKeyAuth()).
 		AddRoute(
-			router.NewRoute("/key", http.MethodGet).
+			router.NewRoute("/usage", http.MethodGet).
 				Handle(getOwnAPIKey),
 		)
 }
 
-// quotaStatus 是一项费用额度此刻的状态, 金额单位美元。Limit 为 nil 表示不限, 此时 Remaining 也为 nil;
+// quotaStatus 是一项费用额度此刻的状态, 金额单位美元。Limit 为 nil 表示不限, 此时 Remaining 与 Percent 也为 nil;
 // ResetAt 为 Unix 秒, 0 表示周期尚未开始 (从首次请求起算) 或该额度不重置。
 type quotaStatus struct {
 	Limit     *float64 `json:"limit"`
 	Used      float64  `json:"used"`
 	Remaining *float64 `json:"remaining"`
+	Percent   *float64 `json:"percent"` // 已用百分比 0~100; 最后一个请求可能超出上限一点, 封顶为 100。
 	ResetAt   int64    `json:"reset_at"`
 }
 
@@ -35,7 +36,8 @@ func newQuotaStatus(limit, used float64, resetAt int64) quotaStatus {
 	status := quotaStatus{Used: used, ResetAt: resetAt}
 	if limit > 0 {
 		remaining := max(limit-used, 0)
-		status.Limit, status.Remaining = &limit, &remaining
+		percent := min(used/limit*100, 100)
+		status.Limit, status.Remaining, status.Percent = &limit, &remaining, &percent
 	}
 	return status
 }

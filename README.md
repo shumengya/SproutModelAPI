@@ -57,7 +57,7 @@ When several channels in a group serve the requested model, they are used in the
 | Anthropic Messages | `POST /v1/messages` | `x-api-key: <key>` |
 | Gemini | `POST /v1beta/models/{model}:generateContent`, streaming via `:streamGenerateContent` | `x-goog-api-key: <key>` or `?key=<key>` |
 | Model list | `GET /v1/models`, `GET /v1beta/models` | per protocol |
-| Key quota and usage | `GET /v1/key`; still answers when a quota is used up, and does not count toward concurrency or RPM | any of the above |
+| Key quota and usage | `GET /v1/usage`; still answers when a quota is used up, and does not count toward concurrency or RPM | any of the above |
 
 The client protocol is independent of the channel protocol; the gateway converts between them. Base URLs for common clients:
 

@@ -57,7 +57,7 @@ go build -o sproutmodelapi .
 | Anthropic Messages | `POST /v1/messages` | `x-api-key: <key>` |
 | Gemini | `POST /v1beta/models/{model}:generateContent`，流式为 `:streamGenerateContent` | `x-goog-api-key: <key>` 或 `?key=<key>` |
 | 模型列表 | `GET /v1/models`、`GET /v1beta/models` | 同对应协议 |
-| 密钥额度与用量 | `GET /v1/key`，额度用尽时仍可查询，不占并发与 RPM | 以上任一方式 |
+| 密钥额度与用量 | `GET /v1/usage`，额度用尽时仍可查询，不占并发与 RPM | 以上任一方式 |
 
 客户端用哪种协议与渠道用哪种协议无关，网关会自动转换。常见客户端的 Base URL：
 
