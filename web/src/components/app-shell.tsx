@@ -32,8 +32,13 @@ export function AppShell({ children, actions }: { children: ReactNode; actions?:
                 )}
             >
                 <div className="flex h-20 shrink-0 items-center gap-2.5 overflow-hidden px-5">
-                    <Logo size={34} />
-                    {!collapsed && <span className="truncate text-lg font-bold">{tCommon('appName')}</span>}
+                    <Logo size={36} />
+                    {!collapsed && (
+                        <div className="min-w-0">
+                            <span className="block truncate text-base font-bold leading-tight">{tCommon('appName')}</span>
+                            <span className="block truncate text-[11px] font-medium tracking-wide text-muted-foreground">SproutModelAPI</span>
+                        </div>
+                    )}
                 </div>
                 <nav aria-label="Main Navigation" className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-2">
                     {NAV_ITEMS.map((route) => {
@@ -51,7 +56,7 @@ export function AppShell({ children, actions }: { children: ReactNode; actions?:
                                 className={cn(
                                     'flex h-11 shrink-0 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors',
                                     isActive
-                                        ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                                        ? 'bg-primary/12 font-semibold text-primary'
                                         : 'text-sidebar-foreground/70 hover:bg-foreground/5 hover:text-sidebar-foreground',
                                 )}
                             >
@@ -110,7 +115,7 @@ export function AppShell({ children, actions }: { children: ReactNode; actions?:
             >
                 <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-3 top-3 z-0 size-10 rounded-2xl bg-sidebar-primary transition-transform duration-300 ease-out [transform:translateX(var(--nav-offset-x))]"
+                    className="pointer-events-none absolute left-3 top-3 z-0 size-10 rounded-2xl bg-primary/15 transition-transform duration-300 ease-out [transform:translateX(var(--nav-offset-x))]"
                     style={{ '--nav-offset-x': `${activeIndex * 2.75}rem` } as CSSProperties}
                 />
                 {NAV_ITEMS.map((route) => {
@@ -125,7 +130,7 @@ export function AppShell({ children, actions }: { children: ReactNode; actions?:
                             onClick={() => go(route.id)}
                             className={cn(
                                 'relative z-10 flex size-10 items-center justify-center rounded-2xl p-2 transition-[color,scale] duration-150 ease-linear active:scale-95',
-                                isActive ? 'text-sidebar-primary-foreground' : 'text-sidebar-foreground/60',
+                                isActive ? 'text-primary' : 'text-sidebar-foreground/60',
                             )}
                         >
                             <route.icon strokeWidth={2} />

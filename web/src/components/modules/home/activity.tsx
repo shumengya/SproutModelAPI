@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { useTranslations } from 'use-intl';
 import dayjs from 'dayjs';
 import { useStatsDaily, type StatsDailyFormatted } from '@/api/stats';
+import { CalendarDays } from 'lucide-react';
 import { intlLocale, useSettingStore } from '@/stores/setting';
+import { Section } from './section';
 
 // 热力图上的一天。
 interface ActivityDay {
@@ -89,14 +91,12 @@ export function Activity() {
 
     // 网格与悬浮状态无关: 悬浮会重渲染本组件, 但不应重建这 378 个节点。
     // 格子也不各自挂监听, 由网格统一委托, data-index 即回查 days 的下标。
+    // 星期, 月份与格子同在一张网格里逐项定位: 第一列是星期, 第一行是月份, 格子列宽随卡片伸缩并保持正方形,
+    // 宽屏铺满整张卡片, 窄到每格不足 0.625rem 时改为横向滚动。
     const grid = useMemo(() => (
         <div
-            className="grid gap-1"
-            style={{
-                gridTemplateColumns: `repeat(${WEEKS}, 0.875rem)`,
-                gridTemplateRows: 'repeat(7, 0.875rem)',
-                gridAutoFlow: 'column',
-            }}
+            className="grid gap-[3px]"
+            style={{ gridTemplateColumns: `auto repeat(${WEEKS}, minmax(0.625rem, 1fr))` }}
             onMouseOver={(event) => {
                 const target = event.target as HTMLElement;
                 const index = target.dataset.index;
@@ -106,20 +106,42 @@ export function Activity() {
                 setTooltip({ ...day, x: rect.left + rect.width / 2, y: rect.top, visible: true });
             }}
         >
+            {/* 月份文字从所在列起向右溢出, 不撑宽列。 */}
+            {months.map(({ column, label }) => (
+                <span
+                    key={`month-${column}`}
+                    className="whitespace-nowrap pb-1 text-[11px] leading-4 text-muted-foreground"
+                    style={{ gridColumnStart: column + 2, gridRowStart: 1 }}
+                >
+                    {label}
+                </span>
+            ))}
+            {weekdays.map((label, row) => (
+                <span
+                    key={`weekday-${row}`}
+                    className="flex items-center whitespace-nowrap pr-1.5 text-[11px] leading-none text-muted-foreground"
+                    style={{ gridColumnStart: 1, gridRowStart: row + 2 }}
+                >
+                    {label}
+                </span>
+            ))}
             {days.map((day, index) => {
-                if (!day) return <div key={`future-${index}`} />;
-
+                if (!day) return null;
                 return (
                     <div
                         key={day.dateStr}
                         data-index={index}
-                        className="rounded-sm transition-all cursor-pointer hover:scale-150"
-                        style={cellStyle(level(day.formatted?.request_count.raw ?? 0, maxRequestCount))}
+                        className="aspect-square cursor-pointer rounded-[3px] transition-transform hover:scale-125"
+                        style={{
+                            gridColumnStart: Math.floor(index / 7) + 2,
+                            gridRowStart: (index % 7) + 2,
+                            ...cellStyle(level(day.formatted?.request_count.raw ?? 0, maxRequestCount)),
+                        }}
                     />
                 );
             })}
         </div>
-    ), [days, maxRequestCount]);
+    ), [days, months, weekdays, maxRequestCount]);
 
     // 遮罩只淡化仍可继续滚动的那一侧, 两端都到头则不淡化。
     const maskImage = edges.atStart && edges.atEnd
@@ -130,53 +152,29 @@ export function Activity() {
         ].join(', ')})`;
 
     return (
-        <div className="rounded-3xl bg-card border-border border text-card-foreground">
-            {/* 星期列与网格作为一个整体贴右: 宽屏下网格放得下时, 星期列紧挨网格而不是留在卡片左边。 */}
-            <div className="ml-auto flex w-fit max-w-full">
-                {/* 星期列不随网格横向滚动; 顶部留出与月份行等高的空白, 七行与网格逐行对齐。 */}
-                <div className="w-7 shrink-0 box-content pt-4 pl-4">
-                    <div className="h-5" />
-                    <div className="grid gap-1" style={{ gridTemplateRows: 'repeat(7, 0.875rem)' }}>
-                        {weekdays.map((label, row) => (
-                            <span key={row} className="whitespace-nowrap text-[10px] leading-[0.875rem] text-muted-foreground">{label}</span>
-                        ))}
-                    </div>
-                </div>
-                <div
-                    ref={scrollRef}
-                    onScroll={checkScroll}
-                    onMouseLeave={() => setTooltip((prev) => prev && { ...prev, visible: false })}
-                    className="min-w-0 flex-1 overflow-x-auto py-4 pr-4 pl-2"
-                    style={{ maskImage, WebkitMaskImage: maskImage }}
-                >
-                    <div className="ml-auto w-fit">
-                        {/* 月份行与网格同列宽, 文字从所在列起向右溢出, 不撑宽列。 */}
-                        <div className="mb-1 grid h-4 gap-x-1" style={{ gridTemplateColumns: `repeat(${WEEKS}, 0.875rem)` }}>
-                            {months.map(({ column, label }) => (
-                                <span
-                                    key={column}
-                                    className="whitespace-nowrap text-[10px] leading-4 text-muted-foreground"
-                                    style={{ gridColumnStart: column + 1, gridRowStart: 1 }}
-                                >
-                                    {label}
-                                </span>
-                            ))}
-                        </div>
-                        {grid}
-                    </div>
-                </div>
-            </div>
-
-            <div className="-mt-1 flex items-center justify-between gap-4 px-4 pb-3 text-[11px] text-muted-foreground">
-                <span>{t('summary', { count: yearTotal.toLocaleString() })}</span>
-                <div className="flex items-center gap-1">
+        <Section
+            title={t('title')}
+            icon={CalendarDays}
+            actions={(
+                <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
                     <span className="mr-1">{t('less')}</span>
                     {[0, 1, 2, 3, 4].map((value) => (
-                        <span key={value} className="size-2.5 rounded-sm" style={cellStyle(value)} />
+                        <span key={value} className="size-2.5 rounded-[3px]" style={cellStyle(value)} />
                     ))}
                     <span className="ml-1">{t('more')}</span>
                 </div>
+            )}
+        >
+            <div
+                ref={scrollRef}
+                onScroll={checkScroll}
+                onMouseLeave={() => setTooltip((prev) => prev && { ...prev, visible: false })}
+                className="overflow-x-auto"
+                style={{ maskImage, WebkitMaskImage: maskImage }}
+            >
+                {grid}
             </div>
+            <p className="mt-3 text-xs text-muted-foreground">{t('summary', { count: yearTotal.toLocaleString() })}</p>
 
             {tooltip && createPortal(
                 <div
@@ -222,6 +220,6 @@ export function Activity() {
                 </div>,
                 document.body
             )}
-        </div>
+        </Section>
     );
 }

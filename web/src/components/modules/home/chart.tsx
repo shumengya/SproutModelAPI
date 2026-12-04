@@ -1,19 +1,28 @@
-import { Fragment, useId } from 'react';
+import { useId } from 'react';
+import { TrendingUp } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { useTranslations } from 'use-intl';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { AnimatedNumber } from '@/components/common/AnimatedNumber';
-import { formatCount, formatMoney } from '@/lib/utils';
+import { formatCount, formatShortCount } from '@/lib/utils';
 import { useTheme } from '@/provider/theme';
 import { useHomeViewStore, type ChartMetric } from './store';
 import { MetricTabs } from './metric-tabs';
 import { useStatsSeries } from './series';
+import { Section } from './section';
 
 const CHART_METRICS: ChartMetric[] = ['cost', 'count', 'tokens', 'success', 'failed'];
 
 const METRIC_FIELDS = { cost: 'total_cost', count: 'request_count', tokens: 'total_token', failed: 'request_failed' } as const;
 
 const CHART_COLORS: Record<ChartMetric, string> = { cost: '--chart-1', count: '--chart-2', tokens: '--chart-3', success: '--chart-4', failed: '--destructive' };
+
+// formatMoneyTick 写坐标轴上的金额: 小额保留三位有效数字, 两位小数会把 0.005 和 0.01 都写成 0.01。
+const formatMoneyTick = (value: number) => {
+    if (value < 1000) return `${Number(value.toPrecision(3))}$`;
+    const { formatted } = formatCount(value);
+    return `${formatted.value}${formatted.unit}$`;
+};
 
 // StatsChart 展示选定指标在首页所选区间内的趋势, 并汇总该区间的请求, 金额和 Token。
 export function StatsChart() {
@@ -43,64 +52,60 @@ export function StatsChart() {
 
     const chartColor = getComputedStyle(document.documentElement).getPropertyValue(CHART_COLORS[metricType]).trim();
     const summary = [
-        { label: t('totalRequests'), metric: series.total.request_count },
-        { label: t('totalCost'), metric: series.total.total_cost },
-        { label: t('totalTokens'), metric: series.total.total_token },
+        { label: t('totalRequests'), value: formatShortCount(series.total.request_count.raw) },
+        { label: t('totalCost'), value: series.total.total_cost.formatted },
+        { label: t('totalTokens'), value: series.total.total_token.formatted },
     ];
 
     return (
-        <div className="rounded-3xl bg-card border-border border pt-2 pb-0 text-card-foreground">
-            <div className="px-4 pb-2 space-y-2">
-                <div className="flex justify-between items-center">
-                    <h3 className="font-semibold text-base">{t('title')}</h3>
-                    <MetricTabs value={metricType} onChange={setMetricType} options={CHART_METRICS} />
+        <Section
+            title={t('title')}
+            icon={TrendingUp}
+            actions={<MetricTabs value={metricType} onChange={setMetricType} options={CHART_METRICS} />}
+            className="pb-2"
+        >
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+                <div className="flex gap-6">
+                    {summary.map(({ label, value }) => (
+                        <div key={label}>
+                            <div className="text-xs text-muted-foreground">{label}</div>
+                            <div className="mt-0.5 flex items-baseline gap-0.5 text-xl font-semibold tracking-tight tabular-nums">
+                                <AnimatedNumber value={value.value} />
+                                {value.unit && <span className="text-sm font-medium text-muted-foreground">{value.unit}</span>}
+                            </div>
+                        </div>
+                    ))}
                 </div>
-
-                <div className="flex justify-between items-start">
-                    <div className="flex gap-2 text-sm">
-                        {summary.map(({ label, metric }, index) => (
-                            <Fragment key={label}>
-                                {index > 0 && <div className="w-px bg-border self-stretch" />}
-                                <div>
-                                    <div className="text-xs text-muted-foreground">{label}</div>
-                                    <div className="text-xl font-semibold">
-                                        <AnimatedNumber value={metric.formatted.value} />
-                                        <span className="ml-0.5 text-sm text-muted-foreground">{metric.formatted.unit}</span>
-                                    </div>
-                                </div>
-                            </Fragment>
-                        ))}
-                    </div>
-                    <div className="text-sm">
-                        <div className="text-xs text-muted-foreground">{t('timePeriod')}</div>
-                        <div className="text-base font-semibold">{tRange(series.range)}</div>
-                    </div>
-                </div>
+                <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">{tRange(series.range)}</span>
             </div>
 
-            <ChartContainer config={{ value: { label: tMetric(metricType) } }} className="h-40 w-full">
-                <AreaChart accessibilityLayer data={chartData}>
+            <ChartContainer config={{ value: { label: tMetric(metricType) } }} className="h-56 w-full">
+                <AreaChart accessibilityLayer data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                     <defs>
                         {/* 停靠点取实际色值而非 var(): snapdom 不解析 defs 内的 var(), 截图会落回黑色。 */}
                         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor={chartColor} stopOpacity={1.0} />
-                            <stop offset="95%" stopColor={chartColor} stopOpacity={0.1} />
+                            <stop offset="0%" stopColor={chartColor} stopOpacity={0.45} />
+                            <stop offset="100%" stopColor={chartColor} stopOpacity={0.02} />
                         </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={24} />
+                    <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={24} tickMargin={8} />
                     <YAxis
                         tickLine={false}
                         axisLine={false}
+                        width={52}
+                        tickCount={4}
                         domain={metricType === 'success' ? [0, 100] : undefined}
+                        allowDecimals={metricType === 'cost'}
                         tickFormatter={(value: number) => {
                             if (metricType === 'success') return `${value}%`;
-                            const formatted = metricType === 'cost' ? formatMoney(value) : formatCount(value);
-                            return `${formatted.formatted.value}${formatted.formatted.unit}`;
+                            if (metricType === 'cost') return formatMoneyTick(value);
+                            const formatted = formatShortCount(value);
+                            return `${formatted.value}${formatted.unit}`;
                         }}
                     />
                     <ChartTooltip
-                        cursor={false}
+                        cursor={{ stroke: chartColor, strokeOpacity: 0.35 }}
                         content={<ChartTooltipContent
                             indicator="line"
                             formatter={(value) => metricType === 'success'
@@ -108,9 +113,9 @@ export function StatsChart() {
                                 : metricType === 'cost' ? `${Number(value).toFixed(4)}$` : Number(value).toLocaleString()}
                         />}
                     />
-                    <Area type="monotone" dataKey="value" stroke={chartColor} fill={`url(#${gradientId})`} connectNulls={false} />
+                    <Area type="monotone" dataKey="value" stroke={chartColor} strokeWidth={2} fill={`url(#${gradientId})`} connectNulls={false} />
                 </AreaChart>
             </ChartContainer>
-        </div>
+        </Section>
     );
 }

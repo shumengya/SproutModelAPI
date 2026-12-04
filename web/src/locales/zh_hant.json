@@ -105,29 +105,25 @@
             "successRate": "成功率",
             "less": "少",
             "more": "多",
-            "summary": "近一年 {count} 次請求"
+            "summary": "近一年 {count} 次請求",
+            "title": "請求活躍度"
         },
         "total": {
-            "requestStats": "請求統計",
-            "totalStats": "全部統計",
-            "inputStats": "輸入統計",
-            "outputStats": "輸出統計",
             "requestCount": "請求次數",
             "timeConsumed": "消耗時間",
             "totalToken": "消耗 Token",
             "totalCost": "消耗費用",
-            "inputTokens": "輸入 Token",
-            "inputCost": "輸入費用",
-            "outputTokens": "輸出 Token",
-            "outputCost": "輸出費用",
-            "failedHint": "失敗 {count}"
+            "successRate": "成功率 {rate}%",
+            "failed": "失敗 {count}",
+            "input": "輸入 {value}",
+            "output": "輸出 {value}",
+            "avgPerRequest": "平均 {value} / 次"
         },
         "chart": {
             "title": "趨勢",
             "totalRequests": "請求次數",
             "totalCost": "消費金額",
-            "totalTokens": "Token 消耗",
-            "timePeriod": "時間週期"
+            "totalTokens": "Token 消耗"
         },
         "rank": {
             "channel": "渠道",
@@ -167,7 +163,8 @@
             "title": "模型佔比",
             "noData": "暫無請求",
             "other": "其他",
-            "requests": "{count} 次"
+            "requests": "{count} 次",
+            "total": "次請求"
         },
         "system": {
             "title": "系統",
@@ -178,7 +175,8 @@
             "gc": "GC 次數",
             "uptime": "執行時長",
             "cores": "{count} 核",
-            "unsupported": "不支援"
+            "unsupported": "不支援",
+            "running": "執行中"
         }
     },
     "setting": {

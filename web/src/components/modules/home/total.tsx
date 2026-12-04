@@ -1,102 +1,85 @@
-import {
-    Activity,
-    MessageSquare,
-    Clock,
-    ArrowDownToLine,
-    ChartColumnBig,
-    Bot,
-    ArrowUpFromLine,
-    Rewind,
-    DollarSign,
-    FastForward
-} from 'lucide-react';
+import type { ComponentType, ReactNode } from 'react';
+import { Activity, Clock, Coins, DollarSign } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { useStatsTotal } from '@/api/stats';
 import { AnimatedNumber } from '@/components/common/AnimatedNumber';
+import { cn, formatLatency, formatShortCount } from '@/lib/utils';
 
-// Total 展示累计的请求, 总量, 输入和输出四组指标卡片。
+type Formatted = { value: string; unit: string };
+
+const text = ({ value, unit }: Formatted) => `${value}${unit}`;
+
+// Total 以四张大数字卡片展示累计的请求, Token, 费用与耗时, 次要行给出成功率与输入输出拆分。
 export function Total() {
     const { data: stats } = useStatsTotal();
     const t = useTranslations('home.total');
 
-    const failed = stats?.request_failed;
-    // 全局失败次数挂在请求次数下面, 不单独占一格; 千次以下显示整数。
-    const failedHint = failed && failed.raw > 0
-        ? t('failedHint', { count: failed.raw < 1000 ? String(failed.raw) : `${failed.formatted.value}${failed.formatted.unit}` })
-        : undefined;
-
-    const cards: {
-        title: string;
-        headerIcon: typeof Activity;
-        items: { label: string; metric?: { formatted: { value: string; unit: string } }; icon: typeof Activity; bgColor: string; hint?: string }[];
-    }[] = [
+    const cards: { label: string; icon: ComponentType<{ className?: string }>; tone: string; value?: Formatted; sub?: ReactNode }[] = [
         {
-            title: t('requestStats'),
-            headerIcon: Activity,
-            items: [
-                { label: t('requestCount'), metric: stats?.request_count, icon: MessageSquare, bgColor: 'bg-primary/10', hint: failedHint },
-                { label: t('timeConsumed'), metric: stats?.wait_time, icon: Clock, bgColor: 'bg-accent/10' },
-            ],
+            label: t('requestCount'),
+            icon: Activity,
+            tone: 'bg-primary/12 text-primary',
+            value: stats && formatShortCount(stats.request_count.raw),
+            sub: stats && (
+                <>
+                    <span>{t('successRate', { rate: stats.success_rate === null ? '-' : stats.success_rate.toFixed(1) })}</span>
+                    {stats.request_failed.raw > 0 && (
+                        <span className="text-destructive">{t('failed', { count: text(formatShortCount(stats.request_failed.raw)) })}</span>
+                    )}
+                </>
+            ),
         },
         {
-            title: t('totalStats'),
-            headerIcon: ChartColumnBig,
-            items: [
-                { label: t('totalToken'), metric: stats?.total_token, icon: Bot, bgColor: 'bg-chart-1/10' },
-                { label: t('totalCost'), metric: stats?.total_cost, icon: DollarSign, bgColor: 'bg-chart-2/10' },
-            ],
+            label: t('totalToken'),
+            icon: Coins,
+            tone: 'bg-sky-500/12 text-sky-600 dark:text-sky-400',
+            value: stats?.total_token.formatted,
+            sub: stats && (
+                <>
+                    <span>{t('input', { value: text(stats.input_token.formatted) })}</span>
+                    <span>{t('output', { value: text(stats.output_token.formatted) })}</span>
+                </>
+            ),
         },
         {
-            title: t('inputStats'),
-            headerIcon: ArrowDownToLine,
-            items: [
-                { label: t('inputTokens'), metric: stats?.input_token, icon: Rewind, bgColor: 'bg-chart-3/10' },
-                { label: t('inputCost'), metric: stats?.input_cost, icon: DollarSign, bgColor: 'bg-chart-3/10' },
-            ],
+            label: t('totalCost'),
+            icon: DollarSign,
+            tone: 'bg-amber-500/12 text-amber-600 dark:text-amber-400',
+            value: stats?.total_cost.formatted,
+            sub: stats && (
+                <>
+                    <span>{t('input', { value: text(stats.input_cost.formatted) })}</span>
+                    <span>{t('output', { value: text(stats.output_cost.formatted) })}</span>
+                </>
+            ),
         },
         {
-            title: t('outputStats'),
-            headerIcon: ArrowUpFromLine,
-            items: [
-                { label: t('outputTokens'), metric: stats?.output_token, icon: FastForward, bgColor: 'bg-chart-4/10' },
-                { label: t('outputCost'), metric: stats?.output_cost, icon: DollarSign, bgColor: 'bg-chart-4/10' },
-            ],
+            label: t('timeConsumed'),
+            icon: Clock,
+            tone: 'bg-violet-500/12 text-violet-600 dark:text-violet-400',
+            value: stats?.wait_time.formatted,
+            sub: stats && <span>{t('avgPerRequest', { value: formatLatency(stats.avg_latency) })}</span>,
         },
     ];
 
     return (
-        <div className="grid grid-cols-1 @xl/home:grid-cols-2 @3xl/home:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-3 @3xl/home:grid-cols-4 @3xl/home:gap-4">
             {cards.map((card) => (
-                <section
-                    key={card.title}
-                    className="rounded-3xl bg-card border-border border p-5 text-card-foreground flex flex-col gap-4"
-                >
-                    <div className="flex items-center gap-2 border-b border-border/50 pb-3">
-                        <card.headerIcon className="w-4 h-4 text-muted-foreground" />
-                        <h3 className="font-medium text-sm">{card.title}</h3>
+                <section key={card.label} className="flex min-w-0 flex-col gap-3 rounded-3xl border border-border/70 bg-card p-4 text-card-foreground shadow-xs @xl/home:p-5">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-medium text-muted-foreground @xl/home:text-sm">{card.label}</span>
+                        <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-xl', card.tone)}>
+                            <card.icon className="size-4" />
+                        </span>
                     </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                        {card.items.map((item) => (
-                            <div key={item.label} className="flex min-w-0 items-center gap-2.5">
-                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-primary ${item.bgColor}`}>
-                                    <item.icon className="w-4 h-4" />
-                                </div>
-                                <div className="flex flex-col min-w-0">
-                                    <span className="truncate text-xs text-muted-foreground">{item.label}</span>
-                                    <div className="flex items-baseline gap-1 whitespace-nowrap">
-                                        <span className="text-xl">
-                                            <AnimatedNumber value={item.metric?.formatted.value} />
-                                        </span>
-                                        {/* 计数在千位以下 unit 为空串, 空 span 仍是 flex 项, 会多出 gap-1 的间距。 */}
-                                        {item.metric?.formatted.unit && (
-                                            <span className="text-sm text-muted-foreground">{item.metric.formatted.unit}</span>
-                                        )}
-                                    </div>
-                                    {item.hint && <span className="truncate text-[11px] text-destructive">{item.hint}</span>}
-                                </div>
-                            </div>
-                        ))}
+                    <div className="flex items-baseline gap-1 whitespace-nowrap">
+                        <span className="text-2xl font-semibold tracking-tight tabular-nums @xl/home:text-3xl">
+                            <AnimatedNumber value={card.value?.value} />
+                        </span>
+                        {card.value?.unit && <span className="text-sm font-medium text-muted-foreground">{card.value.unit}</span>}
+                    </div>
+                    <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums @xl/home:text-xs">
+                        {card.sub}
                     </div>
                 </section>
             ))}

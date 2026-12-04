@@ -61,3 +61,9 @@ export function formatRelativeTime(unixSeconds: number, now: number, locale: str
   if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
   return rtf.format(Math.round(diff / 86400), "day");
 }
+
+// formatShortCount 把计数写成短文本: 千以下的整数原样显示 (避免 "878.00"), 更大的写成 1.23K 一类。
+export function formatShortCount(value: number): { value: string, unit: string } {
+  if (value < 1000 && Number.isInteger(value)) return { value: String(value), unit: "" };
+  return formatCount(value).formatted;
+}

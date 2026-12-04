@@ -1,4 +1,7 @@
-import { TrendingUp } from 'lucide-react';
+import type { ComponentType } from 'react';
+import { Bot, Radio, TrendingUp } from 'lucide-react';
+import { cn, formatShortCount } from '@/lib/utils';
+import { Section } from './section';
 import { useTranslations } from 'use-intl';
 import { useChannelStats } from '@/api/channel';
 import { useHomeViewStore, type MetricKey } from './store';
@@ -19,15 +22,26 @@ interface RankItem {
     formatted: RankMetrics;
 }
 
+// 前三名的序号底色: 金, 银, 铜。
+const MEDALS = [
+    'bg-amber-400/20 text-amber-700 dark:text-amber-300',
+    'bg-slate-400/20 text-slate-600 dark:text-slate-300',
+    'bg-orange-400/20 text-orange-700 dark:text-orange-300',
+];
+
+const text = ({ value, unit }: { value: string; unit: string }) => `${value}${unit}`;
+
 // RankCard 渲染单个排行榜: 标题, 维度切换和榜单列表。
 function RankCard({
     title,
+    icon,
     items,
     sortMode,
     onSortModeChange,
     hideChannelName,
 }: {
     title: string;
+    icon: ComponentType<{ className?: string }>;
     items: RankItem[];
     sortMode: MetricKey;
     onSortModeChange: (value: MetricKey) => void;
@@ -37,77 +51,68 @@ function RankCard({
     const sortField = sortMode === 'cost' ? 'total_cost' : sortMode === 'count' ? 'request_count' : 'total_token';
     const ranked = [...items].sort((a, b) => b.formatted[sortField].raw - a.formatted[sortField].raw);
 
-    return (
-        <div className="rounded-3xl bg-card text-card-foreground border-border border pt-2 px-4">
-            <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-base">{title}</h3>
-                <MetricTabs value={sortMode} onChange={onSortModeChange} />
-            </div>
+    const top = ranked[0]?.formatted[sortField].raw ?? 0;
 
+    return (
+        <Section title={title} icon={icon} actions={<MetricTabs value={sortMode} onChange={onSortModeChange} />}>
             {ranked.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
-                    <TrendingUp className="w-12 h-12 mb-3 opacity-30" />
+                    <TrendingUp className="mb-3 size-12 opacity-30" />
                     <p className="text-sm">{t('noData')}</p>
                 </div>
             ) : (
-                <div className="space-y-3 max-h-[300px] overflow-y-auto">
+                <ol className="-mx-2 max-h-[22rem] space-y-1 overflow-y-auto">
                     {ranked.map((item, index) => {
                         const successCount = item.formatted.request_success.raw;
                         const totalCount = successCount + item.formatted.request_failed.raw;
+                        const share = top > 0 ? (item.formatted[sortField].raw / top) * 100 : 0;
 
                         return (
-                            <div key={item.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-3">
-                                <div className="flex items-center justify-center font-bold text-lg">{index + 1}</div>
+                            <li key={item.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-2 py-2.5 transition-colors hover:bg-muted/50">
+                                <span className={cn('flex size-7 items-center justify-center rounded-lg text-xs font-bold tabular-nums', MEDALS[index] ?? 'bg-muted text-muted-foreground')}>
+                                    {index + 1}
+                                </span>
 
                                 <div className="min-w-0">
-                                    <p className={`font-medium text-sm truncate ${hideChannelName && !item.channelName ? 'select-none blur-[3px]' : ''}`}>
+                                    <p className={cn('truncate text-sm font-medium', hideChannelName && !item.channelName && 'select-none blur-[3px]')}>
                                         {item.name}
                                     </p>
-                                    {item.channelName && (
-                                        <p className={`mt-1 truncate text-xs text-muted-foreground ${hideChannelName ? 'select-none blur-[3px]' : ''}`}>
-                                            {item.channelName}
-                                        </p>
-                                    )}
-                                    {sortMode === 'count' && (
-                                        <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
-                                            <span>{t('successRate')}:</span>
-                                            <span>{(totalCount > 0 ? (successCount / totalCount) * 100 : 0).toFixed(1)}%</span>
+                                    <div className="mt-1 flex min-w-0 items-center gap-2">
+                                        {/* 条长按本榜第一名的比例画, 一眼看出差距。 */}
+                                        <div className="h-1 w-full max-w-40 overflow-hidden rounded-full bg-muted">
+                                            <div className="h-full rounded-full bg-primary/70" style={{ width: `${share}%` }} />
                                         </div>
-                                    )}
+                                        {item.channelName && (
+                                            <span className={cn('shrink-0 truncate text-[11px] text-muted-foreground', hideChannelName && 'select-none blur-[3px]')}>
+                                                {item.channelName}
+                                            </span>
+                                        )}
+                                        {sortMode === 'count' && (
+                                            <span className="shrink-0 text-[11px] text-muted-foreground">
+                                                {t('successRate')} {(totalCount > 0 ? (successCount / totalCount) * 100 : 0).toFixed(1)}%
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
 
-                                <div className="flex items-center gap-1 text-right">
-                                    {sortMode === 'count' ? (
-                                        <div className="flex items-center gap-1 text-sm font-medium tabular-nums">
-                                            <span className="text-accent">
-                                                {item.formatted.request_success.formatted.value}
-                                                <span className="text-xs text-muted-foreground">
-                                                    {item.formatted.request_success.formatted.unit}
-                                                </span>
-                                            </span>
-                                            <span className="text-muted-foreground/40 font-light">/</span>
-                                            <span className="text-destructive">
-                                                {item.formatted.request_failed.formatted.value}
-                                                <span className="text-xs text-muted-foreground">
-                                                    {item.formatted.request_failed.formatted.unit}
-                                                </span>
-                                            </span>
-                                        </div>
-                                    ) : (
-                                        <span className="font-semibold text-base">
-                                            {item.formatted[sortField].formatted.value}
-                                            <span className="text-xs text-muted-foreground">
-                                                {item.formatted[sortField].formatted.unit}
-                                            </span>
-                                        </span>
-                                    )}
-                                </div>
-                            </div>
+                                {sortMode === 'count' ? (
+                                    <span className="flex items-center gap-1 text-sm font-semibold tabular-nums">
+                                        <span className="text-accent">{text(formatShortCount(successCount))}</span>
+                                        <span className="font-light text-muted-foreground/40">/</span>
+                                        <span className="text-destructive">{text(formatShortCount(item.formatted.request_failed.raw))}</span>
+                                    </span>
+                                ) : (
+                                    <span className="text-sm font-semibold tabular-nums">
+                                        {item.formatted[sortField].formatted.value}
+                                        <span className="ml-0.5 text-xs font-normal text-muted-foreground">{item.formatted[sortField].formatted.unit}</span>
+                                    </span>
+                                )}
+                            </li>
                         );
                     })}
-                </div>
+                </ol>
             )}
-        </div>
+        </Section>
     );
 }
 
@@ -140,6 +145,7 @@ export function Rank() {
         <div className="grid grid-cols-1 @3xl/home:grid-cols-2 gap-4">
             <RankCard
                 title={t('channel')}
+                icon={Radio}
                 items={channelItems}
                 sortMode={channelSortMode}
                 onSortModeChange={setChannelSortMode}
@@ -147,6 +153,7 @@ export function Rank() {
             />
             <RankCard
                 title={t('model')}
+                icon={Bot}
                 items={modelItems}
                 sortMode={modelSortMode}
                 onSortModeChange={setModelSortMode}

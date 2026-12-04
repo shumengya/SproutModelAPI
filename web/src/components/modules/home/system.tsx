@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
-import { Cpu, Layers, MemoryStick, Recycle, Timer, Workflow } from 'lucide-react';
+import type { ComponentType } from 'react';
+import { Cpu, Layers, MemoryStick, Recycle, Server, Timer, Workflow } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { useStatsSystem } from '@/api/stats';
+import { Section } from './section';
 
 // formatBytes 按 1024 进制把字节数写成 MB / GB。
 const formatBytes = (bytes: number) => bytes >= 1 << 30
@@ -27,37 +28,48 @@ export function SystemStatus() {
     const t = useTranslations('home.system');
     const { data } = useStatsSystem();
 
-    const items: { label: string; value: string; hint?: string; icon: ReactNode }[] = data ? [
+    const items: { label: string; value: string; hint?: string; icon: ComponentType<{ className?: string }> }[] = data ? [
         {
             label: t('cpu'),
             value: data.cpu_percent < 0 ? t('unsupported') : `${data.cpu_percent.toFixed(1)}%`,
             hint: t('cores', { count: data.num_cpu }),
-            icon: <Cpu className="size-4" />,
+            icon: Cpu,
         },
-        { label: t('memory'), value: formatBytes(data.memory_sys), icon: <MemoryStick className="size-4" /> },
-        { label: t('heap'), value: formatBytes(data.memory_heap), icon: <Layers className="size-4" /> },
-        { label: t('goroutines'), value: data.goroutines.toLocaleString(), icon: <Workflow className="size-4" /> },
-        { label: t('gc'), value: data.num_gc.toLocaleString(), icon: <Recycle className="size-4" /> },
-        { label: t('uptime'), value: formatUptime(data.uptime_seconds), icon: <Timer className="size-4" /> },
+        { label: t('memory'), value: formatBytes(data.memory_sys), icon: MemoryStick },
+        { label: t('heap'), value: formatBytes(data.memory_heap), icon: Layers },
+        { label: t('goroutines'), value: data.goroutines.toLocaleString(), icon: Workflow },
+        { label: t('gc'), value: data.num_gc.toLocaleString(), icon: Recycle },
+        { label: t('uptime'), value: formatUptime(data.uptime_seconds), icon: Timer },
     ] : [];
 
     return (
-        <section className="rounded-3xl border border-border bg-card p-4 text-card-foreground">
-            <h3 className="mb-3 text-base font-semibold">{t('title')}</h3>
+        <Section
+            title={t('title')}
+            icon={Server}
+            actions={data && (
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="relative flex size-2">
+                        <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-60" />
+                        <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+                    </span>
+                    {t('running')}
+                </span>
+            )}
+        >
             <dl className="grid grid-cols-2 gap-3 @md/home:grid-cols-3">
                 {items.map((item) => (
-                    <div key={item.label} className="flex min-w-0 items-center gap-2.5 rounded-2xl border border-border/60 bg-background/60 p-3">
-                        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">{item.icon}</div>
-                        <div className="min-w-0">
-                            <dt className="truncate text-xs text-muted-foreground">{item.label}</dt>
-                            <dd className="truncate text-base font-semibold tabular-nums">
-                                {item.value}
-                                {item.hint && <span className="ml-1 text-[11px] font-normal text-muted-foreground">{item.hint}</span>}
-                            </dd>
-                        </div>
+                    <div key={item.label} className="min-w-0 rounded-2xl bg-muted/50 px-4 py-3.5">
+                        <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <item.icon className="size-3.5 shrink-0 text-primary" />
+                            <span className="truncate">{item.label}</span>
+                        </dt>
+                        <dd className="mt-1.5 truncate text-lg font-semibold tabular-nums">
+                            {item.value}
+                            {item.hint && <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">{item.hint}</span>}
+                        </dd>
                     </div>
                 ))}
             </dl>
-        </section>
+        </Section>
     );
 }

@@ -105,29 +105,25 @@
             "successRate": "Success Rate",
             "less": "Less",
             "more": "More",
-            "summary": "{count} requests in the last year"
+            "summary": "{count} requests in the last year",
+            "title": "Activity"
         },
         "total": {
-            "requestStats": "Request Stats",
-            "totalStats": "Total Stats",
-            "inputStats": "Input Stats",
-            "outputStats": "Output Stats",
             "requestCount": "Requests",
             "timeConsumed": "Time Consumed",
             "totalToken": "Tokens Used",
             "totalCost": "Total Cost",
-            "inputTokens": "Input Tokens",
-            "inputCost": "Input Cost",
-            "outputTokens": "Output Tokens",
-            "outputCost": "Output Cost",
-            "failedHint": "{count} failed"
+            "successRate": "Success {rate}%",
+            "failed": "{count} failed",
+            "input": "In {value}",
+            "output": "Out {value}",
+            "avgPerRequest": "Avg {value} / req"
         },
         "chart": {
             "title": "Trend",
             "totalRequests": "Total Requests",
             "totalCost": "Total Cost",
-            "totalTokens": "Total Tokens",
-            "timePeriod": "Time Period"
+            "totalTokens": "Total Tokens"
         },
         "rank": {
             "channel": "Channel",
@@ -167,7 +163,8 @@
             "title": "Model Share",
             "noData": "No requests",
             "other": "Other",
-            "requests": "{count} req"
+            "requests": "{count} req",
+            "total": "requests"
         },
         "system": {
             "title": "System",
@@ -178,7 +175,8 @@
             "gc": "GC Cycles",
             "uptime": "Uptime",
             "cores": "{count} cores",
-            "unsupported": "N/A"
+            "unsupported": "N/A",
+            "running": "Running"
         }
     },
     "setting": {

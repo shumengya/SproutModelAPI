@@ -18,12 +18,12 @@ import { useHomeViewStore } from './store';
 // HomeSections 汇总首页各统计区块, 屏内正文与分享图舞台共用。
 function HomeSections() {
     return (
-        <div className="@container/home space-y-6">
+        <div className="@container/home space-y-4">
             <Total />
             <Activity />
             <Overview />
             <StatsChart />
-            <div className="grid gap-6 @3xl/home:grid-cols-2">
+            <div className="grid gap-4 @3xl/home:grid-cols-2">
                 <ModelShare />
                 <SystemStatus />
             </div>
@@ -137,9 +137,7 @@ export function HomeActions() {
                     ref={stageRef}
                     aria-hidden="true"
                     className="fixed top-0 rounded-3xl bg-background p-4 text-foreground"
-                    // 宽度固定, 使截图不随窗口宽度变化。1038 是热力图恰好铺满且不横向溢出的宽度:
-                    // 网格 54 列 × 14px + 53 × 4px 间隙 = 968px, 加滚动容器左 8px 右 16px 内边距,
-                    // 星期列 28px 加其左内边距 16px, 再加卡片左右各 1px 边框。
+                    // 宽度固定, 使截图不随窗口宽度变化; 热力图格子随宽度伸缩, 这个宽度下铺满卡片且不出现横向滚动。
                     // content-box 使该宽度落在正文上, 内边距向外扩展; 定位到屏外避免闪动。
                     style={{ left: '-10000px', boxSizing: 'content-box', width: '1038px' }}
                 >

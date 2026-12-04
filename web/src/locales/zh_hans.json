@@ -105,29 +105,25 @@
             "successRate": "成功率",
             "less": "少",
             "more": "多",
-            "summary": "近一年 {count} 次请求"
+            "summary": "近一年 {count} 次请求",
+            "title": "请求活跃度"
         },
         "total": {
-            "requestStats": "请求统计",
-            "totalStats": "全部统计",
-            "inputStats": "输入统计",
-            "outputStats": "输出统计",
             "requestCount": "请求次数",
             "timeConsumed": "消耗时间",
             "totalToken": "消耗 Token",
             "totalCost": "消耗费用",
-            "inputTokens": "输入 Token",
-            "inputCost": "输入费用",
-            "outputTokens": "输出 Token",
-            "outputCost": "输出费用",
-            "failedHint": "失败 {count}"
+            "successRate": "成功率 {rate}%",
+            "failed": "失败 {count}",
+            "input": "输入 {value}",
+            "output": "输出 {value}",
+            "avgPerRequest": "平均 {value} / 次"
         },
         "chart": {
             "title": "趋势",
             "totalRequests": "请求次数",
             "totalCost": "消费金额",
-            "totalTokens": "Token 消耗",
-            "timePeriod": "时间周期"
+            "totalTokens": "Token 消耗"
         },
         "rank": {
             "channel": "渠道",
@@ -167,7 +163,8 @@
             "title": "模型占比",
             "noData": "暂无请求",
             "other": "其他",
-            "requests": "{count} 次"
+            "requests": "{count} 次",
+            "total": "次请求"
         },
         "system": {
             "title": "系统",
@@ -178,7 +175,8 @@
             "gc": "GC 次数",
             "uptime": "运行时长",
             "cores": "{count} 核",
-            "unsupported": "不支持"
+            "unsupported": "不支持",
+            "running": "运行中"
         }
     },
     "setting": {
