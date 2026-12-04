@@ -44,14 +44,15 @@ function normalizeLimitInput(input: string, decimal: boolean): string {
 
 export type APIKeyFormData = Omit<APIKey, 'id'>;
 
-// 表单里的四项数值限制; 留空即不限, 提交时为 undefined。
-type LimitField = 'max_cost' | 'daily_max_cost' | 'max_concurrency' | 'rpm_limit';
-const LIMIT_FIELDS: { field: LimitField; money: boolean }[] = [
-    { field: 'max_cost', money: true },
-    { field: 'daily_max_cost', money: true },
-    { field: 'max_concurrency', money: false },
-    { field: 'rpm_limit', money: false },
+// 表单里的数值限制, 分费用与频率两组; 留空即不限, 提交时为 undefined。
+const COST_FIELDS = ['five_hour_max_cost', 'daily_max_cost', 'weekly_max_cost', 'monthly_max_cost', 'max_cost'] as const;
+const RATE_FIELDS = ['max_concurrency', 'rpm_limit'] as const;
+type LimitField = (typeof COST_FIELDS)[number] | (typeof RATE_FIELDS)[number];
+const LIMIT_GROUPS: { title: 'costLimits' | 'rateLimits'; fields: readonly LimitField[]; money: boolean }[] = [
+    { title: 'costLimits', fields: COST_FIELDS, money: true },
+    { title: 'rateLimits', fields: RATE_FIELDS, money: false },
 ];
+const ALL_LIMIT_FIELDS = [...COST_FIELDS, ...RATE_FIELDS];
 
 interface APIKeyFormProps {
     apiKey?: APIKey;
@@ -71,20 +72,14 @@ export function APIKeyForm({ apiKey, isPending, submitLabel, onSubmit, onClose }
         api_key: apiKey?.api_key ?? '',
         enabled: apiKey?.enabled ?? true,
         expire_at: apiKey?.expire_at,
-        max_cost: apiKey?.max_cost,
-        daily_max_cost: apiKey?.daily_max_cost,
-        max_concurrency: apiKey?.max_concurrency,
-        rpm_limit: apiKey?.rpm_limit,
+        ...Object.fromEntries(ALL_LIMIT_FIELDS.map((field) => [field, apiKey?.[field]])),
         group_id: apiKey?.group_id ?? 0,
         supported_models: apiKey?.supported_models ?? [],
     }));
     // 限制输入框的原始文本, 允许 "1." 这类输入中途的形态。
-    const [limitInputs, setLimitInputs] = useState<Record<LimitField, string>>(() => ({
-        max_cost: apiKey?.max_cost ? String(apiKey.max_cost) : '',
-        daily_max_cost: apiKey?.daily_max_cost ? String(apiKey.daily_max_cost) : '',
-        max_concurrency: apiKey?.max_concurrency ? String(apiKey.max_concurrency) : '',
-        rpm_limit: apiKey?.rpm_limit ? String(apiKey.rpm_limit) : '',
-    }));
+    const [limitInputs, setLimitInputs] = useState(() => Object.fromEntries(
+        ALL_LIMIT_FIELDS.map((field) => [field, apiKey?.[field] ? String(apiKey[field]) : '']),
+    ) as Record<LimitField, string>);
     const [expireTime, setExpireTime] = useState(() => {
         if (apiKey?.expire_at) {
             const d = new Date(apiKey.expire_at * 1000);
@@ -183,29 +178,31 @@ export function APIKeyForm({ apiKey, isPending, submitLabel, onSubmit, onClose }
                 </label>
             </div>
 
-            {/* 四项数值限制排成两列, 留空即不限。 */}
-            <div className="grid gap-1.5">
-                <div className="text-xs text-muted-foreground">{t('apiKey.form.limits')}</div>
-                <div className="grid grid-cols-2 gap-2">
-                    {LIMIT_FIELDS.map(({ field, money }) => (
-                        <label key={field} className="grid gap-1 text-[11px] text-muted-foreground">
-                            {t(`apiKey.form.limit.${field}`)}
-                            <div className="relative">
-                                {money && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span>}
-                                <Input
-                                    type="text"
-                                    inputMode={money ? 'decimal' : 'numeric'}
-                                    placeholder={t('apiKey.form.unlimited')}
-                                    value={limitInputs[field]}
-                                    onChange={(e) => handleLimitChange(field, money, e.target.value)}
-                                    className={cn('h-9 text-sm rounded-xl', money && 'pl-7')}
-                                    disabled={isPending}
-                                />
-                            </div>
-                        </label>
-                    ))}
+            {/* 费用与频率两组限制, 留空即不限。 */}
+            {LIMIT_GROUPS.map(({ title, fields, money }) => (
+                <div key={title} className="grid gap-1.5">
+                    <div className="text-xs text-muted-foreground">{t(`apiKey.form.${title}`)}</div>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {fields.map((field) => (
+                            <label key={field} className="grid gap-1 text-[11px] text-muted-foreground">
+                                {t(`apiKey.form.limit.${field}`)}
+                                <div className="relative">
+                                    {money && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span>}
+                                    <Input
+                                        type="text"
+                                        inputMode={money ? 'decimal' : 'numeric'}
+                                        placeholder={t('apiKey.form.unlimited')}
+                                        value={limitInputs[field]}
+                                        onChange={(e) => handleLimitChange(field, money, e.target.value)}
+                                        className={cn('h-9 text-sm rounded-xl', money && 'pl-7')}
+                                        disabled={isPending}
+                                    />
+                                </div>
+                            </label>
+                        ))}
+                    </div>
                 </div>
-            </div>
+            ))}
 
             <div className="grid gap-1 text-xs text-muted-foreground">
                 {t('apiKey.form.expireAt')}

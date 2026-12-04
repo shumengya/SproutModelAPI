@@ -250,13 +250,17 @@
                 "group": "Group",
                 "groupPlaceholder": "Select a group",
                 "groupModelCount": "{count} models",
-                "limits": "Limits (leave empty for unlimited)",
                 "limit": {
-                    "max_cost": "Total cost cap",
-                    "daily_max_cost": "Daily cost cap",
-                    "max_concurrency": "Max concurrency",
-                    "rpm_limit": "Requests per minute"
-                }
+                    "max_cost": "Total",
+                    "daily_max_cost": "Daily",
+                    "max_concurrency": "Concurrency",
+                    "rpm_limit": "Requests / min",
+                    "five_hour_max_cost": "5 hours",
+                    "weekly_max_cost": "Weekly",
+                    "monthly_max_cost": "Monthly"
+                },
+                "costLimits": "Cost caps (USD, leave empty for unlimited)",
+                "rateLimits": "Rate limits (leave empty for unlimited)"
             },
             "toast": {
                 "createSuccess": "API key created",
@@ -617,7 +621,6 @@
         }
     },
     "apikey": {
-        "create": "New key",
         "empty": "No API keys yet. Use + at the top right to create one.",
         "summary": {
             "keys": "Keys",
@@ -632,7 +635,10 @@
             "disabled": "Disabled",
             "expired": "Expired",
             "exhausted": "Quota used up",
-            "dailyExhausted": "Daily quota used up"
+            "dailyExhausted": "Daily quota used up",
+            "fiveHourExhausted": "5-hour quota used up",
+            "weeklyExhausted": "Weekly quota used up",
+            "monthlyExhausted": "Monthly quota used up"
         },
         "usage": {
             "todayRequests": "Requests today",
@@ -643,21 +649,41 @@
             "successRate": "Success {rate}%"
         },
         "limit": {
-            "totalCost": "Total cost",
-            "dailyCost": "Cost today",
+            "totalCost": "Total",
             "concurrency": "Concurrency",
             "rpm": "Requests / min",
-            "unlimited": "unlimited"
+            "unlimited": "unlimited",
+            "fiveHour": "5 hours",
+            "dailyCost": "Today",
+            "weeklyCost": "This week",
+            "monthlyCost": "This month"
         },
         "trend": "Requests, last 30 days",
-        "lastUsed": "Used {time}",
         "never": "Never used",
-        "expire": "Expires {date}",
         "neverExpire": "Never expires",
-        "models": "{count} models",
         "allModels": "All models",
         "delete": "Delete",
         "confirmDelete": "Delete",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "row": {
+            "today": "Today",
+            "total": "Total",
+            "quota": "Quota",
+            "noLimit": "No limits"
+        },
+        "detail": "Details",
+        "quotaTitle": "Cost quotas",
+        "rateTitle": "Rate limits",
+        "resetAt": "resets {time}",
+        "windowIdle": "Idle; the next request starts a window",
+        "neverReset": "never resets",
+        "info": {
+            "lastUsed": "Last used",
+            "expire": "Expires",
+            "models": "Models",
+            "avgLatency": "Avg latency",
+            "ttft": "Avg TTFT",
+            "tokens": "Total tokens"
+        }
     }
 }

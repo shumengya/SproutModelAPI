@@ -250,13 +250,17 @@
                 "group": "分组",
                 "groupPlaceholder": "选择分组",
                 "groupModelCount": "{count} 个模型",
-                "limits": "限制 (留空表示不限)",
                 "limit": {
-                    "max_cost": "总费用上限",
-                    "daily_max_cost": "每日费用上限",
-                    "max_concurrency": "并发上限",
-                    "rpm_limit": "每分钟请求上限"
-                }
+                    "max_cost": "总计",
+                    "daily_max_cost": "每日",
+                    "max_concurrency": "并发",
+                    "rpm_limit": "每分钟请求",
+                    "five_hour_max_cost": "5 小时",
+                    "weekly_max_cost": "每周",
+                    "monthly_max_cost": "每月"
+                },
+                "costLimits": "费用上限 (美元, 留空表示不限)",
+                "rateLimits": "频率上限 (留空表示不限)"
             },
             "toast": {
                 "createSuccess": "API 密钥创建成功",
@@ -617,7 +621,6 @@
         }
     },
     "apikey": {
-        "create": "新建密钥",
         "empty": "还没有密钥, 点右上角 + 新建一个",
         "summary": {
             "keys": "密钥",
@@ -632,7 +635,10 @@
             "disabled": "已停用",
             "expired": "已过期",
             "exhausted": "额度用尽",
-            "dailyExhausted": "今日额度用尽"
+            "dailyExhausted": "今日额度用尽",
+            "fiveHourExhausted": "5 小时额度用尽",
+            "weeklyExhausted": "本周额度用尽",
+            "monthlyExhausted": "本月额度用尽"
         },
         "usage": {
             "todayRequests": "今日请求",
@@ -643,21 +649,41 @@
             "successRate": "成功率 {rate}%"
         },
         "limit": {
-            "totalCost": "总费用",
-            "dailyCost": "今日费用",
+            "totalCost": "总计",
             "concurrency": "并发",
             "rpm": "每分钟请求",
-            "unlimited": "不限"
+            "unlimited": "不限",
+            "fiveHour": "5 小时",
+            "dailyCost": "今日",
+            "weeklyCost": "本周",
+            "monthlyCost": "本月"
         },
         "trend": "近 30 天请求",
-        "lastUsed": "最后使用 {time}",
         "never": "从未使用",
-        "expire": "{date} 过期",
         "neverExpire": "永不过期",
-        "models": "限 {count} 个模型",
         "allModels": "全部模型",
         "delete": "删除",
         "confirmDelete": "确认删除",
-        "cancel": "取消"
+        "cancel": "取消",
+        "row": {
+            "today": "今日",
+            "total": "累计",
+            "quota": "额度",
+            "noLimit": "不限额"
+        },
+        "detail": "详细",
+        "quotaTitle": "费用额度",
+        "rateTitle": "频率限制",
+        "resetAt": "{time}重置",
+        "windowIdle": "窗口未开始, 下一个请求开始计时",
+        "neverReset": "不重置",
+        "info": {
+            "lastUsed": "最后使用",
+            "expire": "过期时间",
+            "models": "可用模型",
+            "avgLatency": "平均响应时间",
+            "ttft": "首字延迟",
+            "tokens": "累计 Token"
+        }
     }
 }

@@ -10,7 +10,7 @@ import {
     MorphingDialogTrigger,
     useMorphingDialog,
 } from '@/components/ui/morphing-dialog';
-import { APIKeyCard } from './Card';
+import { APIKeyRow } from './Row';
 import { count, money } from './format';
 import { APIKeyForm } from './Form';
 
@@ -38,11 +38,9 @@ function CreateDialog() {
 
 // APIKeyActions 向稳定顶栏提供新建密钥入口。
 export function APIKeyActions() {
-    const t = useTranslations('apikey');
     return (
         <MorphingDialog>
             <MorphingDialogTrigger
-                aria-label={t('create')}
                 className={buttonVariants({
                     variant: 'ghost',
                     size: 'icon',
@@ -60,7 +58,7 @@ export function APIKeyActions() {
     );
 }
 
-// APIKeys 是密钥页正文: 顶部汇总全部密钥的今日用量与当前并发, 下面每个密钥一张卡片。
+// APIKeys 是密钥页正文: 顶部汇总全部密钥的今日用量与当前并发, 下面每个密钥一行, 详情在弹窗里看。
 export function APIKeys() {
     const t = useTranslations('apikey');
     const { data: apiKeys, isLoading } = useAPIKeyList();
@@ -105,9 +103,9 @@ export function APIKeys() {
                 ) : list.length === 0 ? (
                     <div className="rounded-3xl border border-dashed border-border py-16 text-center text-sm text-muted-foreground">{t('empty')}</div>
                 ) : (
-                    <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                    <div className="divide-y divide-border/60 overflow-hidden rounded-3xl border border-border/70 bg-card text-card-foreground shadow-xs">
                         {list.map((apiKey) => (
-                            <APIKeyCard key={apiKey.id} apiKey={apiKey} usage={usages?.get(apiKey.id)} daily={daily?.get(apiKey.id)} />
+                            <APIKeyRow key={apiKey.id} apiKey={apiKey} usage={usages?.get(apiKey.id)} daily={daily?.get(apiKey.id)} />
                         ))}
                     </div>
                 )}

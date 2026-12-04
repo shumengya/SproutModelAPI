@@ -14,7 +14,10 @@ export interface APIKey {
     enabled: boolean;
     expire_at?: number; // Unix 时间戳（秒），不传表示永不过期
     max_cost?: number; // 累计费用上限 (美元), 不传表示无限制
+    five_hour_max_cost?: number; // 5 小时窗口费用上限 (美元), 窗口从窗口外的第一个请求起算, 不传表示无限制
     daily_max_cost?: number; // 每日费用上限 (美元), 按服务器本地自然日计, 不传表示无限制
+    weekly_max_cost?: number; // 每周费用上限 (美元), 周一 00:00 起算, 不传表示无限制
+    monthly_max_cost?: number; // 每月费用上限 (美元), 1 日 00:00 起算, 不传表示无限制
     max_concurrency?: number; // 同时进行中的请求数上限, 不传表示无限制
     rpm_limit?: number; // 最近 60 秒内的请求数上限, 不传表示无限制
     group_id: number; // 所属分组 ID，0 表示归属 default 分组
@@ -69,8 +72,20 @@ export function useAPIKeyDashboardStats() {
     });
 }
 
-// APIKeyUsage 是密钥页上单个 API Key 的用量: 累计, 今天, 以及此刻的并发与最近 60 秒请求数。
-export interface APIKeyUsage {
+// APIKeyQuota 是各费用周期此刻的已用金额与重置时间 (Unix 秒); 5 小时窗口未开启时 five_hour_reset_at 为 0。
+export interface APIKeyQuota {
+    five_hour_cost: number;
+    five_hour_reset_at: number;
+    day_cost: number;
+    day_reset_at: number;
+    week_cost: number;
+    week_reset_at: number;
+    month_cost: number;
+    month_reset_at: number;
+}
+
+// APIKeyUsage 是密钥页上单个 API Key 的用量: 累计, 今天, 各周期额度, 以及此刻的并发与最近 60 秒请求数。
+export interface APIKeyUsage extends APIKeyQuota {
     api_key_id: number;
     stats: StatsAPIKey & { last_used_at: number };
     today: StatsMetrics;
@@ -85,6 +100,7 @@ export interface APIKeyUsageFormatted {
     today: StatsMetricsFormatted;
     inflight: number;
     rpm: number;
+    quota: APIKeyQuota;
 }
 
 // APIKeyDaily 是单个 API Key 某一天的统计, date 为 YYYYMMDD; 没有请求的日子后端不返回。
@@ -102,6 +118,7 @@ export function useAPIKeyUsage() {
             today: formatStatsMetrics(item.today),
             inflight: item.inflight,
             rpm: item.rpm,
+            quota: item,
         }])),
         refetchInterval: 5000,
         refetchOnMount: 'always',
