@@ -1,5 +1,4 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { apiRequest } from './client';
 import { statsDailyQueryOptions, statsModelsQueryOptions, statsSystemQueryOptions, statsTotalQueryOptions } from './queries';
 import { formatCount, formatMoney, formatTime } from '@/lib/utils';
 
@@ -170,22 +169,6 @@ export function useStatsTotal() {
 }
 
 
-
-/**
- * 获取 API Key 统计数据列表 Hook
- */
-export function useStatsAPIKey() {
-    return useQuery({
-        queryKey: ['stats', 'apikey'],
-        queryFn: () => apiRequest<StatsAPIKey[]>('/api/v1/stats/apikey'),
-        select: (data) => data.map((item): StatsAPIKeyFormatted => ({
-            ...formatStatsMetrics(item),
-            api_key_id: item.api_key_id,
-        })),
-        refetchInterval: 30000,
-        refetchOnMount: 'always',
-    });
-}
 
 // useStatsModels 获取所选区间内各模型的请求数。
 export function useStatsModels(range: StatsRange) {

@@ -1,6 +1,5 @@
 import { SettingAppearance } from './Appearance';
 import { SettingSystem } from './System';
-import { SettingAPIKey } from './APIKey';
 import { SettingLLMPrice } from './LLMPrice';
 import { SettingAccount } from './Account';
 import { SettingInfo } from './Info';
@@ -18,7 +17,6 @@ export function Setting() {
                 <SettingSystem />
                 <SettingLog />
                 <SettingLLMPrice />
-                <SettingAPIKey />
                 <SettingBackup />
             </div>
         </div>

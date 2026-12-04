@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from './client';
 import { apiKeyDashboardStatsQueryOptions, apiKeyListQueryOptions } from './queries';
 import { useAuthStore } from './user';
-import { formatStatsMetrics, StatsAPIKey, StatsAPIKeyFormatted } from './stats';
+import { formatStatsMetrics, StatsAPIKey, StatsAPIKeyFormatted, type StatsMetrics, type StatsMetricsFormatted } from './stats';
 
 /**
  * API Key 数据
@@ -13,7 +13,10 @@ export interface APIKey {
     api_key: string;
     enabled: boolean;
     expire_at?: number; // Unix 时间戳（秒），不传表示永不过期
-    max_cost?: number; // 不传表示无限制
+    max_cost?: number; // 累计费用上限 (美元), 不传表示无限制
+    daily_max_cost?: number; // 每日费用上限 (美元), 按服务器本地自然日计, 不传表示无限制
+    max_concurrency?: number; // 同时进行中的请求数上限, 不传表示无限制
+    rpm_limit?: number; // 最近 60 秒内的请求数上限, 不传表示无限制
     group_id: number; // 所属分组 ID，0 表示归属 default 分组
     supported_models: string[]; // 在所属分组内进一步限定的模型名称，空数组表示不限制
 }
@@ -63,6 +66,60 @@ export function useAPIKeyDashboardStats() {
         }),
         enabled: isAPIKeyAuth && isAuthenticated,
         refetchInterval: 30000,
+    });
+}
+
+// APIKeyUsage 是密钥页上单个 API Key 的用量: 累计, 今天, 以及此刻的并发与最近 60 秒请求数。
+export interface APIKeyUsage {
+    api_key_id: number;
+    stats: StatsAPIKey & { last_used_at: number };
+    today: StatsMetrics;
+    inflight: number;
+    rpm: number;
+}
+
+export interface APIKeyUsageFormatted {
+    api_key_id: number;
+    last_used_at: number; // Unix 秒, 0 表示从未使用。
+    total: StatsMetricsFormatted;
+    today: StatsMetricsFormatted;
+    inflight: number;
+    rpm: number;
+}
+
+// APIKeyDaily 是单个 API Key 某一天的统计, date 为 YYYYMMDD; 没有请求的日子后端不返回。
+export type APIKeyDaily = StatsMetrics & { api_key_id: number; date: string };
+
+// useAPIKeyUsage 获取全部 API Key 的用量, 并发与 RPM 是瞬时值, 故刷新得勤。
+export function useAPIKeyUsage() {
+    return useQuery({
+        queryKey: ['apikey', 'usage'],
+        queryFn: () => apiRequest<APIKeyUsage[]>('/api/v1/apikey/usage'),
+        select: (data) => new Map(data.map((item): [number, APIKeyUsageFormatted] => [item.api_key_id, {
+            api_key_id: item.api_key_id,
+            last_used_at: item.stats.last_used_at,
+            total: formatStatsMetrics(item.stats),
+            today: formatStatsMetrics(item.today),
+            inflight: item.inflight,
+            rpm: item.rpm,
+        }])),
+        refetchInterval: 5000,
+        refetchOnMount: 'always',
+    });
+}
+
+// useAPIKeyDaily 获取全部 API Key 近 30 天的每日统计, 按 API Key 分组。
+export function useAPIKeyDaily() {
+    return useQuery({
+        queryKey: ['apikey', 'daily'],
+        queryFn: () => apiRequest<APIKeyDaily[]>('/api/v1/apikey/daily'),
+        select: (data) => {
+            const byKey = new Map<number, APIKeyDaily[]>();
+            for (const item of data) byKey.set(item.api_key_id, [...(byKey.get(item.api_key_id) ?? []), item]);
+            return byKey;
+        },
+        refetchInterval: 60000,
+        refetchOnMount: 'always',
     });
 }
 

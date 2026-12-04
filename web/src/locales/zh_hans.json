@@ -46,7 +46,8 @@
         "log": "日志",
         "setting": "设置",
         "collapse": "收起",
-        "expand": "展开"
+        "expand": "展开",
+        "apikey": "密钥"
     },
     "toolbar": {
         "hideChannelName": "模糊渠道名称",
@@ -231,16 +232,10 @@
             }
         },
         "apiKey": {
-            "title": "API 密钥",
-            "empty": "暂无 API 密钥",
-            "add": "添加密钥",
-            "loadFailed": "加载失败",
             "form": {
                 "name": "名称",
                 "value": "密钥值",
                 "valuePlaceholder": "留空自动生成",
-                "maxCost": "最大金额",
-                "maxCostPlaceholder": "请输入金额",
                 "unlimited": "无限制",
                 "expireAt": "过期日期",
                 "selectDate": "选择日期",
@@ -252,19 +247,16 @@
                 "cancel": "取消",
                 "create": "创建",
                 "save": "保存",
-                "confirm": "确认",
                 "group": "分组",
                 "groupPlaceholder": "选择分组",
-                "groupModelCount": "{count} 个模型"
-            },
-            "stats": {
-                "noData": "暂无统计数据",
-                "inputToken": "输入 Token",
-                "outputToken": "输出 Token",
-                "inputCost": "输入费用",
-                "outputCost": "输出费用",
-                "requestSuccess": "成功请求",
-                "requestFailed": "失败请求"
+                "groupModelCount": "{count} 个模型",
+                "limits": "限制 (留空表示不限)",
+                "limit": {
+                    "max_cost": "总费用上限",
+                    "daily_max_cost": "每日费用上限",
+                    "max_concurrency": "并发上限",
+                    "rpm_limit": "每分钟请求上限"
+                }
             },
             "toast": {
                 "createSuccess": "API 密钥创建成功",
@@ -623,5 +615,49 @@
             "icon": "图标",
             "iconNone": "不设图标"
         }
+    },
+    "apikey": {
+        "create": "新建密钥",
+        "empty": "还没有密钥, 点右上角 + 新建一个",
+        "summary": {
+            "keys": "密钥",
+            "enabledOf": "{count} 个已启用",
+            "todayRequests": "今日请求",
+            "todayCost": "今日费用",
+            "inflight": "当前并发",
+            "rpm": "最近 1 分钟 {count} 次"
+        },
+        "status": {
+            "active": "正常",
+            "disabled": "已停用",
+            "expired": "已过期",
+            "exhausted": "额度用尽",
+            "dailyExhausted": "今日额度用尽"
+        },
+        "usage": {
+            "todayRequests": "今日请求",
+            "todayCost": "今日费用",
+            "totalRequests": "累计请求",
+            "totalCost": "累计费用",
+            "failed": "失败 {count}",
+            "successRate": "成功率 {rate}%"
+        },
+        "limit": {
+            "totalCost": "总费用",
+            "dailyCost": "今日费用",
+            "concurrency": "并发",
+            "rpm": "每分钟请求",
+            "unlimited": "不限"
+        },
+        "trend": "近 30 天请求",
+        "lastUsed": "最后使用 {time}",
+        "never": "从未使用",
+        "expire": "{date} 过期",
+        "neverExpire": "永不过期",
+        "models": "限 {count} 个模型",
+        "allModels": "全部模型",
+        "delete": "删除",
+        "confirmDelete": "确认删除",
+        "cancel": "取消"
     }
 }
