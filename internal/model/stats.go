@@ -43,6 +43,9 @@ type StatsDaily struct {
 type StatsAPIKey struct {
 	APIKeyID   int   `json:"api_key_id" gorm:"primaryKey"`
 	LastUsedAt int64 `json:"last_used_at" gorm:"not null;default:0"` // 最近一次请求结束的 Unix 秒, 0 表示从未使用。
+	// 5 小时额度窗口: 起点 (Unix 秒) 与窗口内已用金额; 起点 5 小时后窗口作废, 下一个请求开新窗口。
+	FiveHourStart int64   `json:"five_hour_start" gorm:"not null;default:0"`
+	FiveHourCost  float64 `json:"five_hour_cost" gorm:"not null;default:0"`
 	StatsMetrics
 }
 

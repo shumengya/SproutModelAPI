@@ -3,6 +3,7 @@ package middleware
 import (
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -90,8 +91,11 @@ func APIKeyLimit() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		release, reason := op.APIKeyAcquire(apiKey)
+		release, reason, retryAfter := op.APIKeyAcquire(apiKey)
 		if reason != "" {
+			if retryAfter > 0 {
+				c.Header("Retry-After", strconv.FormatInt(retryAfter, 10))
+			}
 			// 先读完请求体再回错误: 带 Connection: close 的客户端已把请求体发出, 服务端不读就关连接,
 			// 操作系统会回 RST, 客户端收不到这个 429, 只看到连接被重置, 也就不会按限流退避重试。
 			_, _ = io.Copy(io.Discard, io.LimitReader(c.Request.Body, 8<<20))

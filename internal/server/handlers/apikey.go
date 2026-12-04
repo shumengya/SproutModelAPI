@@ -136,6 +136,7 @@ type apiKeyUsage struct {
 	Stats    model.StatsAPIKey  `json:"stats"`
 	Today    model.StatsMetrics `json:"today"`
 	op.APIKeyRuntimeUsage
+	op.APIKeyQuotaUsage
 }
 
 func listAPIKeyUsage(c *gin.Context) {
@@ -152,6 +153,7 @@ func listAPIKeyUsage(c *gin.Context) {
 			Stats:              op.StatsAPIKeyGet(apiKey.ID),
 			Today:              today[apiKey.ID],
 			APIKeyRuntimeUsage: op.APIKeyRuntimeOf(apiKey.ID),
+			APIKeyQuotaUsage:   op.APIKeyQuotaOf(apiKey.ID),
 		})
 	}
 	resp.Success(c, usages)

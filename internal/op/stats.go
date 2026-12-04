@@ -418,7 +418,9 @@ func StatsAPIKeyUpdate(apiKeyID int, metrics model.StatsMetrics) error {
 		}
 	}
 	apiKeyCache.StatsMetrics.Add(metrics)
-	apiKeyCache.LastUsedAt = time.Now().Unix()
+	now := time.Now()
+	apiKeyCache.LastUsedAt = now.Unix()
+	addFiveHourCost(&apiKeyCache, metrics.InputCost+metrics.OutputCost, now)
 	statsAPIKeyCache.Set(apiKeyID, apiKeyCache)
 	statsAPIKeyCacheNeedUpdate[apiKeyID] = struct{}{}
 	apiKeyDaily.add(apiKeyID, metrics)
