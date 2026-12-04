@@ -301,7 +301,8 @@ func (r *RequestState) finishLocked(usage *llm.Usage) {
 	if usage != nil {
 		r.Usage = *usage
 	}
-	metrics := usageMetrics(r.TargetModel, usage)
+	// 价格表按对外名称记, 不能用 TargetModel: 上游名常与对外名不同 (claude-opus-5-5 发往上游是 claude-opus-5.5), 会查不到价格而记成 0。
+	metrics := usageMetrics(r.Model, usage)
 	r.Cost = metrics.InputCost + metrics.OutputCost
 	r.Duration = time.Since(r.StartedAt)
 	metrics.WaitTime = r.Duration.Milliseconds()
