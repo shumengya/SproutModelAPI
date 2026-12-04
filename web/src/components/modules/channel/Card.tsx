@@ -49,7 +49,13 @@ export function Card({ channel }: { channel: ChannelStatsFormatted }) {
             unit: requestCount.raw < 1000 ? '' : requestCount.formatted.unit,
         },
         { icon: <FileText className="size-3.5 shrink-0 text-primary" />, label: t('totalToken'), ...metrics.total_token.formatted },
-        { icon: <DollarSign className="size-3.5 shrink-0 text-primary" />, label: t('totalCost'), ...metrics.total_cost.formatted },
+        // 不足 1 分钱的成本按两位小数会显示成 0.00, 看着像没计费, 改显示四位。
+        {
+            icon: <DollarSign className="size-3.5 shrink-0 text-primary" />,
+            label: t('totalCost'),
+            ...metrics.total_cost.formatted,
+            ...(metrics.total_cost.raw > 0 && metrics.total_cost.raw < 0.01 && { value: metrics.total_cost.raw.toFixed(4), unit: '$' }),
+        },
     ];
 
     const handleEnableChange = (checked: boolean) => {
