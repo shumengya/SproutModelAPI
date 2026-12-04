@@ -59,22 +59,22 @@ export function Total() {
             {cards.map((card) => (
                 <section
                     key={card.title}
-                    className="rounded-3xl bg-card border-border border p-5 text-card-foreground flex flex-row items-center gap-4"
+                    className="rounded-3xl bg-card border-border border p-5 text-card-foreground flex flex-col gap-4"
                 >
-                    <div className="flex flex-col items-center justify-center gap-3 border-r border-border/50 pr-4 py-1 self-stretch">
-                        <card.headerIcon className="w-4 h-4" />
-                        <h3 className="font-medium text-sm [writing-mode:vertical-lr]">{card.title}</h3>
+                    <div className="flex items-center gap-2 border-b border-border/50 pb-3">
+                        <card.headerIcon className="w-4 h-4 text-muted-foreground" />
+                        <h3 className="font-medium text-sm">{card.title}</h3>
                     </div>
 
-                    <div className="flex flex-col gap-4 flex-1 min-w-0">
+                    <div className="grid grid-cols-2 gap-3">
                         {card.items.map((item) => (
-                            <div key={item.label} className="flex items-center gap-3">
-                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-primary ${item.bgColor}`}>
-                                    <item.icon className="w-5 h-5" />
+                            <div key={item.label} className="flex min-w-0 items-center gap-2.5">
+                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-primary ${item.bgColor}`}>
+                                    <item.icon className="w-4 h-4" />
                                 </div>
                                 <div className="flex flex-col min-w-0">
-                                    <span className="text-xs text-muted-foreground">{item.label}</span>
-                                    <div className="flex items-baseline gap-1">
+                                    <span className="truncate text-xs text-muted-foreground">{item.label}</span>
+                                    <div className="flex items-baseline gap-1 whitespace-nowrap">
                                         <span className="text-xl">
                                             <AnimatedNumber value={item.metric?.formatted.value} />
                                         </span>
