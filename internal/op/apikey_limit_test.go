@@ -65,15 +65,28 @@ func TestAPIKeyAcquireRPM(t *testing.T) {
 
 func TestAPIKeyAcquireDailyCost(t *testing.T) {
 	key := model.APIKey{ID: 9004, DailyMaxCost: 0.5}
-	defer apiKeyDaily.remove(key.ID)
+	defer apiKeyRuntimeDel(key.ID)
+	defer statsAPIKeyCache.Del(key.ID)
 
 	if _, reason, _ := APIKeyAcquire(key); reason != "" {
 		t.Fatalf("request before spending rejected: %s", reason)
 	}
 	apiKeyRuntimeDel(key.ID)
-	apiKeyDaily.add(key.ID, model.StatsMetrics{InputCost: 0.3, OutputCost: 0.2})
-	if _, reason, _ := APIKeyAcquire(key); reason != LimitDailyCost {
+	// 首次请求在 30 小时前, 每日周期在 6 小时前滚到第二个, 约 18 小时后重置; 第一个周期的花费不计入。
+	now := time.Now()
+	stats := model.StatsAPIKey{APIKeyID: key.ID}
+	addQuotaCost(&stats, 0.4, now.Add(-30*time.Hour))
+	addQuotaCost(&stats, 0.5, now.Add(-time.Hour))
+	statsAPIKeyCache.Set(key.ID, stats)
+	_, reason, retry := APIKeyAcquire(key)
+	if reason != LimitDailyCost {
 		t.Fatalf("request after spending 0.5: got %q, want daily cost limit", reason)
+	}
+	if retry < 18*3600-100 || retry > 18*3600 {
+		t.Fatalf("retry after: got %d, want about %d", retry, 18*3600)
+	}
+	if got := apiKeyQuotaAt(key.ID, now).WeekCost; got != 0.9 {
+		t.Fatalf("week cost: got %v, want 0.9", got)
 	}
 }
 
@@ -97,8 +110,8 @@ func TestAPIKeyAcquireFiveHourWindow(t *testing.T) {
 
 	now := time.Now()
 	stats := model.StatsAPIKey{APIKeyID: key.ID}
-	addFiveHourCost(&stats, 0.6, now.Add(-4*time.Hour))
-	addFiveHourCost(&stats, 0.5, now.Add(-time.Hour))
+	addQuotaCost(&stats, 0.6, now.Add(-4*time.Hour))
+	addQuotaCost(&stats, 0.5, now.Add(-time.Hour))
 	statsAPIKeyCache.Set(key.ID, stats)
 	_, reason, retry := APIKeyAcquire(key)
 	if reason != LimitFiveHourCost {
@@ -110,27 +123,38 @@ func TestAPIKeyAcquireFiveHourWindow(t *testing.T) {
 	}
 
 	// 窗口结束后的第一笔费用开新窗口, 之前的金额清零。
-	addFiveHourCost(&stats, 0.2, now.Add(2*time.Hour))
+	addQuotaCost(&stats, 0.2, now.Add(2*time.Hour))
 	if stats.FiveHourCost != 0.2 || stats.FiveHourStart != now.Add(2*time.Hour).Unix() {
 		t.Fatalf("new window: got cost %v start %d", stats.FiveHourCost, stats.FiveHourStart)
 	}
 }
 
-func TestPeriodStarts(t *testing.T) {
+func TestCycleOf(t *testing.T) {
 	loc := time.FixedZone("UTC+8", 8*3600)
-	// 2026-12-06 是周日, 所在周的周一是 11-30, 跨了月。
-	day, week, month := periodStarts(time.Date(2026, 12, 6, 23, 30, 0, 0, loc))
-	if got := day.Format("2006-01-02 15:04"); got != "2026-12-06 00:00" {
-		t.Fatalf("day start: %s", got)
+	at := func(month time.Month, day, hour int) time.Time {
+		return time.Date(2026, month, day, hour, 0, 0, 0, loc)
 	}
-	if got := week.Format("2006-01-02"); got != "2026-11-30" {
-		t.Fatalf("week start: %s", got)
+	anchor := at(1, 31, 14).Unix()
+	cases := []struct {
+		period     quotaPeriod
+		now        time.Time
+		start, end time.Time
+	}{
+		{periodDay, at(1, 31, 14), at(1, 31, 14), at(2, 1, 14)},
+		{periodDay, at(2, 3, 13), at(2, 2, 14), at(2, 3, 14)},
+		{periodWeek, at(2, 10, 9), at(2, 7, 14), at(2, 14, 14)},
+		// 1 月 31 日起算, 2 月没有 31 日, 取 2 月 28 日; 3 月回到 31 日。
+		{periodMonth, at(2, 20, 0), at(1, 31, 14), at(2, 28, 14)},
+		{periodMonth, at(2, 28, 14), at(2, 28, 14), at(3, 31, 14)},
+		{periodMonth, at(3, 31, 13), at(2, 28, 14), at(3, 31, 14)},
+		{periodMonth, at(12, 31, 15), at(12, 31, 14), time.Date(2027, 1, 31, 14, 0, 0, 0, loc)},
 	}
-	if got := month.Format("2006-01-02"); got != "2026-12-01" {
-		t.Fatalf("month start: %s", got)
-	}
-	_, week, _ = periodStarts(time.Date(2026, 11, 30, 0, 0, 0, 0, loc))
-	if got := week.Format("2006-01-02"); got != "2026-11-30" {
-		t.Fatalf("week start on monday: %s", got)
+	for _, c := range cases {
+		start, end := cycleOf(c.period, anchor, c.now)
+		if start != c.start.Unix() || end != c.end.Unix() {
+			t.Errorf("period %d at %s: got %s ~ %s, want %s ~ %s", c.period, c.now.Format("01-02 15:04"),
+				time.Unix(start, 0).In(loc).Format("01-02 15:04"), time.Unix(end, 0).In(loc).Format("01-02 15:04"),
+				c.start.Format("01-02 15:04"), c.end.Format("01-02 15:04"))
+		}
 	}
 }

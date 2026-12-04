@@ -68,15 +68,6 @@ func (d *dailyStats) today() map[int]model.StatsMetrics {
 }
 
 // of 返回单个 ID 今天的累计, 每个请求都会查, 不复制整张表。
-func (d *dailyStats) of(id int) model.StatsMetrics {
-	d.lock.Lock()
-	defer d.lock.Unlock()
-	if d.date != today() {
-		return model.StatsMetrics{}
-	}
-	return d.data[id]
-}
-
 func (d *dailyStats) remove(id int) {
 	d.lock.Lock()
 	delete(d.data, id)

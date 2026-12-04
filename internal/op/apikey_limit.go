@@ -45,27 +45,19 @@ func (r *apiKeyRuntime) prune(now int64) {
 func APIKeyAcquire(key model.APIKey) (release func(), reason APIKeyLimitReason, retryAfter int64) {
 	clock := time.Now()
 	wait := func(resetAt int64) int64 { return max(resetAt-clock.Unix(), 1) }
-	if key.FiveHourMaxCost > 0 {
-		if cost, resetAt := fiveHourOf(key.ID, clock); cost >= key.FiveHourMaxCost {
-			return nil, LimitFiveHourCost, wait(resetAt)
-		}
-	}
-	// 每周与每月要查库里本期以前的日子, 没设这两项限制时不碰数据库。
-	if key.DailyMaxCost > 0 || key.WeeklyMaxCost > 0 || key.MonthlyMaxCost > 0 {
-		spent := apiKeyDaily.of(key.ID)
-		today := spent.InputCost + spent.OutputCost
-		dayStart, weekStart, monthStart := periodStarts(clock)
-		if key.DailyMaxCost > 0 && today >= key.DailyMaxCost {
-			return nil, LimitDailyCost, wait(dayStart.AddDate(0, 0, 1).Unix())
-		}
-		if key.WeeklyMaxCost > 0 || key.MonthlyMaxCost > 0 {
-			pastWeek, pastMonth := pastPeriodCost(key.ID, clock)
-			if key.WeeklyMaxCost > 0 && pastWeek+today >= key.WeeklyMaxCost {
-				return nil, LimitWeeklyCost, wait(weekStart.AddDate(0, 0, 7).Unix())
-			}
-			if key.MonthlyMaxCost > 0 && pastMonth+today >= key.MonthlyMaxCost {
-				return nil, LimitMonthlyCost, wait(monthStart.AddDate(0, 1, 0).Unix())
-			}
+	quota := apiKeyQuotaAt(key.ID, clock)
+	for _, check := range []struct {
+		limit, cost float64
+		resetAt     int64
+		reason      APIKeyLimitReason
+	}{
+		{key.FiveHourMaxCost, quota.FiveHourCost, quota.FiveHourResetAt, LimitFiveHourCost},
+		{key.DailyMaxCost, quota.DayCost, quota.DayResetAt, LimitDailyCost},
+		{key.WeeklyMaxCost, quota.WeekCost, quota.WeekResetAt, LimitWeeklyCost},
+		{key.MonthlyMaxCost, quota.MonthCost, quota.MonthResetAt, LimitMonthlyCost},
+	} {
+		if check.limit > 0 && check.cost >= check.limit {
+			return nil, check.reason, wait(check.resetAt)
 		}
 	}
 

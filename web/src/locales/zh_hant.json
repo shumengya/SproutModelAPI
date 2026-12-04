@@ -260,7 +260,8 @@
                     "monthly_max_cost": "每月"
                 },
                 "costLimits": "費用上限 (美元, 留空表示不限)",
-                "rateLimits": "頻率上限 (留空表示不限)"
+                "rateLimits": "頻率上限 (留空表示不限)",
+                "cycleHint": "5 小時視窗由視窗外的第一個請求開啟; 每日、每週、每月從首次請求起按固定週期滾動, 到期未用完的額度作廢"
             },
             "toast": {
                 "createSuccess": "API 金鑰建立成功",
@@ -635,10 +636,10 @@
             "disabled": "已停用",
             "expired": "已過期",
             "exhausted": "額度用盡",
-            "dailyExhausted": "今日額度用盡",
+            "dailyExhausted": "每日額度用盡",
             "fiveHourExhausted": "5 小時額度用盡",
-            "weeklyExhausted": "本週額度用盡",
-            "monthlyExhausted": "本月額度用盡"
+            "weeklyExhausted": "每週額度用盡",
+            "monthlyExhausted": "每月額度用盡"
         },
         "usage": {
             "todayRequests": "今日請求",
@@ -654,9 +655,9 @@
             "rpm": "每分鐘請求",
             "unlimited": "不限",
             "fiveHour": "5 小時",
-            "dailyCost": "今日",
-            "weeklyCost": "本週",
-            "monthlyCost": "本月"
+            "dailyCost": "每日",
+            "weeklyCost": "每週",
+            "monthlyCost": "每月"
         },
         "trend": "近 30 天請求",
         "never": "從未使用",
@@ -684,6 +685,7 @@
             "avgLatency": "平均回應時間",
             "ttft": "首字延遲",
             "tokens": "累計 Token"
-        }
+        },
+        "cycleIdle": "首次請求後開始計週期"
     }
 }

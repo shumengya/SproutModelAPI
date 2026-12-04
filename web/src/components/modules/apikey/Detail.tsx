@@ -122,9 +122,9 @@ export function APIKeyDetail({ apiKey, status, groupName, usage, daily }: {
                         format={money}
                         hint={quota?.five_hour_reset_at ? resetHint(quota.five_hour_reset_at) : t('windowIdle')}
                     />
-                    <QuotaRow label={t('limit.dailyCost')} used={quota?.day_cost ?? 0} limit={apiKey.daily_max_cost} format={money} hint={resetHint(quota?.day_reset_at)} />
-                    <QuotaRow label={t('limit.weeklyCost')} used={quota?.week_cost ?? 0} limit={apiKey.weekly_max_cost} format={money} hint={resetHint(quota?.week_reset_at)} />
-                    <QuotaRow label={t('limit.monthlyCost')} used={quota?.month_cost ?? 0} limit={apiKey.monthly_max_cost} format={money} hint={resetHint(quota?.month_reset_at)} />
+                    <QuotaRow label={t('limit.dailyCost')} used={quota?.day_cost ?? 0} limit={apiKey.daily_max_cost} format={money} hint={resetHint(quota?.day_reset_at) ?? t('cycleIdle')} />
+                    <QuotaRow label={t('limit.weeklyCost')} used={quota?.week_cost ?? 0} limit={apiKey.weekly_max_cost} format={money} hint={resetHint(quota?.week_reset_at) ?? t('cycleIdle')} />
+                    <QuotaRow label={t('limit.monthlyCost')} used={quota?.month_cost ?? 0} limit={apiKey.monthly_max_cost} format={money} hint={resetHint(quota?.month_reset_at) ?? t('cycleIdle')} />
                     <QuotaRow label={t('limit.totalCost')} used={total?.total_cost.raw ?? 0} limit={apiKey.max_cost} format={money} hint={t('neverReset')} />
                 </div>
                 <h4 className="mt-1 text-xs font-semibold text-muted-foreground">{t('rateTitle')}</h4>

@@ -201,6 +201,7 @@ export function APIKeyForm({ apiKey, isPending, submitLabel, onSubmit, onClose }
                             </label>
                         ))}
                     </div>
+                    {money && <div className="text-[11px] text-muted-foreground/80">{t('apiKey.form.cycleHint')}</div>}
                 </div>
             ))}
 

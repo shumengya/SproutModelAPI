@@ -260,7 +260,8 @@
                     "monthly_max_cost": "Monthly"
                 },
                 "costLimits": "Cost caps (USD, leave empty for unlimited)",
-                "rateLimits": "Rate limits (leave empty for unlimited)"
+                "rateLimits": "Rate limits (leave empty for unlimited)",
+                "cycleHint": "The 5-hour window opens on the first request outside a window; daily, weekly and monthly cycles roll from the first request, and unused quota expires"
             },
             "toast": {
                 "createSuccess": "API key created",
@@ -654,9 +655,9 @@
             "rpm": "Requests / min",
             "unlimited": "unlimited",
             "fiveHour": "5 hours",
-            "dailyCost": "Today",
-            "weeklyCost": "This week",
-            "monthlyCost": "This month"
+            "dailyCost": "Daily",
+            "weeklyCost": "Weekly",
+            "monthlyCost": "Monthly"
         },
         "trend": "Requests, last 30 days",
         "never": "Never used",
@@ -684,6 +685,7 @@
             "avgLatency": "Avg latency",
             "ttft": "Avg TTFT",
             "tokens": "Total tokens"
-        }
+        },
+        "cycleIdle": "Starts with the first request"
     }
 }

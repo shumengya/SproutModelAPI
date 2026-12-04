@@ -46,10 +46,21 @@ type StatsAPIKey struct {
 	// 5 小时额度窗口: 起点 (Unix 秒) 与窗口内已用金额; 起点 5 小时后窗口作废, 下一个请求开新窗口。
 	FiveHourStart int64   `json:"five_hour_start" gorm:"not null;default:0"`
 	FiveHourCost  float64 `json:"five_hour_cost" gorm:"not null;default:0"`
+	// 每日、每周、每月额度周期的锚点: 首次请求的 Unix 秒, 0 表示还没用过; 周期从这一刻起连续滚动。
+	QuotaAnchor int64      `json:"quota_anchor" gorm:"not null;default:0"`
+	DayCycle    QuotaCycle `json:"day_cycle" gorm:"embedded;embeddedPrefix:day_cycle_"`
+	WeekCycle   QuotaCycle `json:"week_cycle" gorm:"embedded;embeddedPrefix:week_cycle_"`
+	MonthCycle  QuotaCycle `json:"month_cycle" gorm:"embedded;embeddedPrefix:month_cycle_"`
 	StatsMetrics
 }
 
-// StatsAPIKeyDaily 是单个 API Key 按日累计的请求级统计, 供每日费用限额与密钥页的近 30 天趋势使用。
+// QuotaCycle 是一个额度周期内的已用金额; Start 不是当前周期的起点时, 说明当前周期还没有花费。
+type QuotaCycle struct {
+	Start int64   `json:"start" gorm:"not null;default:0"` // 周期起点 (Unix 秒)。
+	Cost  float64 `json:"cost" gorm:"not null;default:0"`
+}
+
+// StatsAPIKeyDaily 是单个 API Key 按日累计的请求级统计, 供密钥页的今日用量与近 30 天趋势使用。
 type StatsAPIKeyDaily struct {
 	APIKeyID int    `json:"api_key_id" gorm:"primaryKey;autoIncrement:false"`
 	Date     string `json:"date" gorm:"primaryKey"` // 20060102
