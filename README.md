@@ -43,7 +43,7 @@ There is no Docker image or release for this fork; the upstream image `bestrui/o
 
 1. **Add a channel**: enter the base URL and key, click "Fetch models" to pick the models to add, and optionally test which protocols each model supports.
 2. **Set up groups**: new channels join the `default` group automatically; you can also create groups that hold only certain channels or models (for example a DeepSeek-only group).
-3. **Create API keys**: Settings → API Key, choose the group, and optionally restrict models, budget and expiry.
+3. **Create API keys**: on the API Keys page in the sidebar, choose the group, and optionally restrict models and set cost quotas, concurrency, requests per minute and expiry.
 4. **Connect clients**: see below.
 
 When several channels in a group serve the requested model, they are used in the group's channel order: the first one serves traffic, and after repeated failures it cools down and the next one takes over. Retries, timeouts, cooldown and affinity are configurable per group.
