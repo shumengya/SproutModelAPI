@@ -66,8 +66,8 @@ const PROTOCOL_LABELS: Record<number, string> = {
     [Protocol.GeminiContents]: 'Gemini',
 };
 
-// COMPACT_METRICS 是列表行展示的指标: 行要压扁才能一屏看到更多日志, 缓存与写缓存等细项留给详情弹窗。
-const COMPACT_METRICS = new Set(['time', 'apiKey', 'firstToken', 'duration', 'prompt', 'completion', 'cost']);
+// COMPACT_METRICS 是列表行展示的指标: 行要压扁才能一屏看到更多日志, 写缓存与速度等细项留给详情弹窗。
+const COMPACT_METRICS = new Set(['time', 'apiKey', 'firstToken', 'duration', 'prompt', 'cached', 'cacheRate', 'completion', 'cost']);
 
 // RouteModeBadge 标出本轮是同协议透传还是协议转换: 客户端协议与本轮上游协议相同即透传, 不同即由网关转换。
 // 尚未选出上游协议 (还在选路或等待) 时不显示。
