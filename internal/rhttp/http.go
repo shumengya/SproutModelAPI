@@ -99,7 +99,12 @@ func clonedDefaultTransport() (*http.Transport, error) {
 	if !ok {
 		return nil, fmt.Errorf("default transport is not *http.Transport")
 	}
-	return transport.Clone(), nil
+	cloned := transport.Clone()
+	// 默认每个上游只留 2 条空闲连接: 并发请求同一渠道时, 多出的连接用完即关, 下一波请求要重走 TCP 与 TLS 握手, 首字因此多出一到数个 RTT。
+	// HTTP/1.1 的上游一条连接同时只能跑一个流式请求, 空闲池须能装下常见的并发数。
+	cloned.MaxIdleConns = 512
+	cloned.MaxIdleConnsPerHost = 64
+	return cloned, nil
 }
 
 func newCustomProxyClient(proxyURLStr string) (*http.Client, error) {
