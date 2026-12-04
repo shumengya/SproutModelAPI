@@ -49,65 +49,61 @@
         pointer-events: none;
       }
       #initial-loader svg {
-        width: 120px;
-        height: 120px;
+        width: 96px;
+        height: 96px;
+        border-radius: 24px;
+        box-shadow: 0 12px 32px -12px rgba(44, 110, 74, 0.55);
+        animation: sproutBreath 1.8s ease-in-out infinite;
       }
-      #initial-loader .octo-group {
-        animation: octoFade 2s ease-in-out infinite;
+      /* 两片叶子从茎顶轮流舒展, 像嫩芽在长。 */
+      #initial-loader .leaf-left,
+      #initial-loader .leaf-right {
+        transform-box: view-box;
+        transform-origin: 32px 33px;
+        animation: sproutLeaf 1.8s ease-in-out infinite;
       }
-      #initial-loader path {
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 6;
-        stroke-linecap: round;
-        stroke-dasharray: 1 2;
-        stroke-dashoffset: 1;
-        opacity: 0;
-      }
-      #initial-loader .octo-outline {
-        animation: octoDrawOuter 2s ease-in-out infinite both;
-      }
-      #initial-loader .octo-inner {
-        animation: octoDrawInner 2s ease-in-out infinite both;
+      #initial-loader .leaf-right {
+        animation-delay: 0.15s;
       }
 
-      @keyframes octoDrawOuter {
-        0%   { stroke-dashoffset: 1; opacity: 0; }
-        4%   { opacity: 1; }
-        28%  { stroke-dashoffset: 0; opacity: 1; }
-        100% { stroke-dashoffset: 0; opacity: 1; }
+      @keyframes sproutBreath {
+        0%, 100% { transform: translateY(0); }
+        50%      { transform: translateY(-4px); }
       }
-      @keyframes octoDrawInner {
-        0%   { stroke-dashoffset: 1; opacity: 0; }
-        32%  { stroke-dashoffset: 1; opacity: 0; }
-        34%  { stroke-dashoffset: 1; opacity: 1; }
-        58%  { stroke-dashoffset: 0; opacity: 1; }
-        100% { stroke-dashoffset: 0; opacity: 1; }
-      }
-      @keyframes octoFade {
-        0%   { opacity: 1; }
-        70%  { opacity: 1; }
-        100% { opacity: 0; }
+      @keyframes sproutLeaf {
+        0%, 100% { transform: scale(0.82); }
+        50%      { transform: scale(1); }
       }
 
       @media (prefers-reduced-motion: reduce) {
-        #initial-loader .octo-group,
-        #initial-loader path {
+        #initial-loader svg,
+        #initial-loader .leaf-left,
+        #initial-loader .leaf-right {
           animation: none !important;
-          opacity: 1 !important;
-          stroke-dashoffset: 0 !important;
         }
       }
     </style>
   </head>
   <body class="antialiased">
     <div id="initial-loader" role="status" aria-label="Loading">
-      <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-        <g class="octo-group">
-          <path class="octo-outline" pathLength="1" d="M20 90 Q30 90 30 83 Q30 80 27.88 77.88 C25 75 15 65 15 50 C15 30 30 15 50 15 C70 15 85 30 85 50 C85 65 75 75 72.12 77.88 Q70 80 70 83 Q70 90 80 90" />
-          <path class="octo-inner" pathLength="1" d="M43 77 L43 85 C43 87.76 40.76 90 38 90" />
-          <path class="octo-inner" pathLength="1" d="M62 90 C59.24 90 57 87.76 57 85 L57 77" />
-        </g>
+      <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="loader-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#8FD18A" />
+            <stop offset="0.55" stop-color="#4FA265" />
+            <stop offset="1" stop-color="#2C6E4A" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="16" fill="url(#loader-bg)" />
+        <path d="M0 16C0 7.2 7.2 0 16 0h32c8.8 0 16 7.2 16 16v6C48 14 22 14 0 30z" fill="#FFFFFF" opacity="0.12" />
+        <path d="M16.5 47.5h8M39.5 47.5h8" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.55" />
+        <circle cx="12.5" cy="47.5" r="2.6" fill="#FFFFFF" opacity="0.55" />
+        <circle cx="51.5" cy="47.5" r="2.6" fill="#FFFFFF" opacity="0.55" />
+        <path d="M32 47V32.5" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" />
+        <path class="leaf-left" d="M31.4 34.2C22.6 35.4 15.8 30.2 15 20.6C24 19.6 30.6 24.6 31.4 34.2Z" fill="#F3FBEF" />
+        <path class="leaf-right" d="M32.6 31.4C32.4 20.4 39.6 12.6 50.4 12.2C51.4 23.4 44.2 31 32.6 31.4Z" fill="#FFFFFF" />
+        <circle cx="32" cy="47.5" r="5" fill="#FFFFFF" />
+        <circle cx="32" cy="47.5" r="2.2" fill="#3F8E5A" />
       </svg>
     </div>
     <div id="root"></div>
