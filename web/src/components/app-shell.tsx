@@ -20,7 +20,7 @@ export function AppShell({ children, actions }: { children: ReactNode; actions?:
     const hoverIndicatorRef = useRef<HTMLSpanElement>(null); // hoverIndicatorRef 用于在淡入前确认悬浮背景的新位置。
 
     return (
-        <div className="mx-auto flex h-dvh max-w-6xl animate-in flex-col overflow-hidden px-3 fade-in duration-300 md:grid md:grid-cols-[auto_1fr] md:grid-rows-[auto_minmax(0,1fr)] md:gap-x-6 md:px-6">
+        <div className="mx-auto flex h-dvh max-w-[96rem] animate-in flex-col overflow-hidden px-3 fade-in duration-300 md:grid md:grid-cols-[auto_1fr] md:grid-rows-[auto_minmax(0,1fr)] md:gap-x-6 md:px-6">
             <div className="relative z-50 md:row-span-2 md:min-h-screen">
                 <nav
                     aria-label="Main Navigation"

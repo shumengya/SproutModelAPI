@@ -103,7 +103,7 @@ export function Model() {
         <VirtualizedGrid
             items={visibleModels}
             layout={layout}
-            columns={{ default: 1, md: 2, lg: 3 }}
+            columns={{ default: 1, md: 2, lg: 3, xl: 4 }}
             estimateItemHeight={112}
             getItemKey={(model) => `model-${model.name}`}
             renderItem={(model) => <ModelItem model={model} layout={layout} channels={channelsByModel.get(model.name.toLowerCase()) ?? EMPTY} />}

@@ -157,7 +157,7 @@ export const ModelItem = memo(function ModelItem({ model, layout = 'grid', chann
                 (isEditOpen || confirmDelete) && 'z-50'
             )}
         >
-            <Icon aria-hidden="true" className={iconClassName} width={52} height={52} />
+            <Icon aria-hidden="true" className={iconClassName} width={40} height={40} />
 
             <div className="flex-1 min-w-0 flex flex-col justify-center gap-2">
                 <Tooltip>
@@ -191,17 +191,18 @@ export const ModelItem = memo(function ModelItem({ model, layout = 'grid', chann
                         </span>
                     </p>
                 ) : (
+                    // 四列时卡片较窄, 标签不许折行, 放不下时截断价格数字。
                     <>
-                        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                            <ArrowDownToLine className="size-3.5" style={{ color: brandColor }} />
+                        <p className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[13px] text-muted-foreground">
+                            <ArrowDownToLine className="size-3.5 shrink-0" style={{ color: brandColor }} />
                             {t('card.inputCache')}
-                            <span className="tabular-nums">{model.input.toFixed(2)}/{model.cache_read.toFixed(2)}$</span>
+                            <span className="truncate tabular-nums">{model.input.toFixed(2)}/{model.cache_read.toFixed(2)}$</span>
                         </p>
 
-                        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                            <ArrowUpFromLine className="size-3.5" style={{ color: brandColor }} />
+                        <p className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[13px] text-muted-foreground">
+                            <ArrowUpFromLine className="size-3.5 shrink-0" style={{ color: brandColor }} />
                             {t('card.outputCache')}
-                            <span className="tabular-nums">{model.output.toFixed(2)}/{model.cache_write.toFixed(2)}$</span>
+                            <span className="truncate tabular-nums">{model.output.toFixed(2)}/{model.cache_write.toFixed(2)}$</span>
                         </p>
                     </>
                 )}
