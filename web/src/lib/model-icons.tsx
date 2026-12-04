@@ -65,11 +65,15 @@ const MODEL_ICON_PATTERNS: ModelIconConfig[] = [
 
 const DEFAULT_CONFIG = { Icon: OpenAIIcon, className: 'brightness-0 dark:invert', color: '#10A37F' };
 
-export function getModelIcon(modelName: string): { Icon: ComponentType<SvgIconProps>; className?: string; color: string } {
-    const lowerName = modelName.toLowerCase();
-    for (const { keywords, Icon, className, color } of MODEL_ICON_PATTERNS) {
-        if (keywords.some(keyword => lowerName.includes(keyword))) {
-            return { Icon, className, color };
+// getModelIcon 依次用各个名字匹配厂商图标, 取第一个命中的; 都不命中才回落到默认图标。
+// 传多个名字是为日志: 上游名常省掉厂商前缀 (kimi-k3.1-pro 发往上游是 k3.1-pro), 须先认对外名称。
+export function getModelIcon(...modelNames: string[]): { Icon: ComponentType<SvgIconProps>; className?: string; color: string } {
+    for (const modelName of modelNames) {
+        const lowerName = modelName.toLowerCase();
+        for (const { keywords, Icon, className, color } of MODEL_ICON_PATTERNS) {
+            if (keywords.some(keyword => lowerName.includes(keyword))) {
+                return { Icon, className, color };
+            }
         }
     }
     return DEFAULT_CONFIG;

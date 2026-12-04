@@ -208,7 +208,7 @@ function LogDetail({ log, now, errorRounds }: { log: RelayLogOverview; now: numb
     const { data: route } = useGroupRoute(log.group_id, log.model, detailReady);
     const stopRequest = useStopRequest();
     const actualModel = log.target_model || log.model;
-    const { Icon, className: iconClassName, color: brandColor } = getModelIcon(actualModel);
+    const { Icon, className: iconClassName, color: brandColor } = getModelIcon(log.model, actualModel);
     const errorText = log.error ?? '';
     const requestFailed = log.status === 'failed' || log.status === 'canceled';
     const responseCommitted = log.status === 'committed';
@@ -483,7 +483,7 @@ function LogCardBody({ log }: { log: RelayLogOverview }) {
         startedAt: log.round_started_at,
     }] : []); // 在概览卡片存留期间收集最近五次错误, 供详情打开时直接展示。
     const actualModel = log.target_model || log.model;
-    const { Icon, className: iconClassName, color: brandColor } = getModelIcon(actualModel);
+    const { Icon, className: iconClassName, color: brandColor } = getModelIcon(log.model, actualModel);
     const requestRunning = log.status === 'running' || log.status === 'committed';
     const errorText = log.error ?? '';
     const visibleError = log.status === 'committed' || log.status === 'success' ? '' : displayError;
