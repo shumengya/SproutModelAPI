@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -195,7 +196,8 @@ func (t *traceRecorder) snapshot() RequestTrace {
 	out.ClientResponse = out.ClientResponse.materialized()
 	out.Rounds = make([]RoundTrace, len(t.trace.Rounds))
 	for i, round := range t.trace.Rounds {
-		round.EventTypes = append([]string(nil), round.EventTypes...)
+		// 不能写 append([]string(nil), ...): 尚未收到事件时会得到 nil, 序列化成 null, 前端读 .length 直接白屏。
+		round.EventTypes = slices.Clone(round.EventTypes)
 		round.Request = round.Request.materialized()
 		round.Response = round.Response.materialized()
 		out.Rounds[i] = round

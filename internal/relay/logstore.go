@@ -178,6 +178,10 @@ func restoreTrace(trace *RequestTrace) {
 		if request.BodyRef == bodyRefClientRequest {
 			request.Body, request.BodyRef = trace.ClientRequest.Body, ""
 		}
+		// 曾有版本把未收到事件的轮次落盘成 null, 读出时补成空数组, 前端约定集合字段恒为数组。
+		if trace.Rounds[i].EventTypes == nil {
+			trace.Rounds[i].EventTypes = []string{}
+		}
 	}
 	if n := len(trace.Rounds); n > 0 && trace.ClientResponse.BodyRef == bodyRefUpstreamLatest {
 		trace.ClientResponse.Body, trace.ClientResponse.BodyRef = trace.Rounds[n-1].Response.Body, ""
