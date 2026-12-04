@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -38,10 +37,9 @@ var channelKeyStatsNeedUpdateLock sync.Mutex           // 保护渠道凭据统�
 var statsHourCache model.StatsHour // 当前小时的累计, 跨小时时先落库再换新。
 var statsHourCacheLock sync.Mutex
 
-// 各渠道今天的累计; 只有当天, 跨日时先把前一天整份落库再清空。
-var channelDailyCache = make(map[int]model.StatsMetrics)
-var channelDailyDate string
-var channelDailyLock sync.Mutex
+// 各渠道与各 API Key 今天的累计。
+var channelDaily = &dailyStats{name: "channel", save: saveChannelDaily}
+var apiKeyDaily = &dailyStats{name: "api key", save: saveAPIKeyDaily}
 
 // statsHourRetention 是按小时统计的保留时长, 界面最多取近 7 天, 多留些余量。
 const statsHourRetention = 31 * 24 * time.Hour
@@ -97,30 +95,10 @@ func StatsSaveDB(ctx context.Context) error {
 			return err
 		}
 	}
-	date, daily := channelDailySnapshot()
-	return saveChannelDaily(ctx, date, daily)
-}
-
-// channelDailySnapshot 复制一份各渠道今天的累计, 落库不持锁。
-func channelDailySnapshot() (string, map[int]model.StatsMetrics) {
-	channelDailyLock.Lock()
-	defer channelDailyLock.Unlock()
-	return channelDailyDate, maps.Clone(channelDailyCache)
-}
-
-// saveChannelDaily 按 (渠道, 日期) 写入整份当日累计, 已有行整行覆盖。
-func saveChannelDaily(ctx context.Context, date string, daily map[int]model.StatsMetrics) error {
-	if date == "" || len(daily) == 0 {
-		return nil
+	if err := channelDaily.flush(ctx); err != nil {
+		return err
 	}
-	rows := make([]model.StatsChannelDaily, 0, len(daily))
-	for channelID, metrics := range daily {
-		rows = append(rows, model.StatsChannelDaily{ChannelID: channelID, Date: date, StatsMetrics: metrics})
-	}
-	return db.GetDB().WithContext(ctx).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "channel_id"}, {Name: "date"}},
-		UpdateAll: true,
-	}).Create(&rows).Error
+	return apiKeyDaily.flush(ctx)
 }
 
 // drainDirtySet 取出并清空一个待写集合。
@@ -360,35 +338,9 @@ func StatsHoursSince(ctx context.Context, since int64) ([]model.StatsHour, error
 	return hours, nil
 }
 
-// channelDailyAdd 累加渠道今天的统计; 跨日时把前一天整份落库后从零开始。
-// 调用方持有 channelStatsNeedUpdateLock, 落库会拖住其他渠道统计的写入, 但一天只发生一次。
-func channelDailyAdd(channelID int, metrics model.StatsMetrics) {
-	today := time.Now().Format("20060102")
-	channelDailyLock.Lock()
-	if channelDailyDate == today {
-		current := channelDailyCache[channelID]
-		current.Add(metrics)
-		channelDailyCache[channelID] = current
-		channelDailyLock.Unlock()
-		return
-	}
-	prevDate, prev := channelDailyDate, channelDailyCache
-	channelDailyDate = today
-	channelDailyCache = map[int]model.StatsMetrics{channelID: metrics}
-	channelDailyLock.Unlock()
-
-	if err := saveChannelDaily(context.Background(), prevDate, prev); err != nil {
-		log.Warnf("save channel daily stats of %s: %v", prevDate, err)
-	}
-}
-
 // ChannelTodayStats 返回各渠道今天的统计; 今天还没有请求的渠道不在其中。
 func ChannelTodayStats() map[int]model.StatsMetrics {
-	date, daily := channelDailySnapshot()
-	if date != time.Now().Format("20060102") {
-		return map[int]model.StatsMetrics{}
-	}
-	return daily
+	return channelDaily.today()
 }
 
 // ChannelDailySince 返回指定渠道 since (20060102) 及之后的每日统计, 今天取内存中的最新值。
@@ -451,7 +403,8 @@ func ChannelStatsUpdate(channelID int, metrics model.StatsMetrics) error {
 	channel.LastUsedAt = time.Now().Unix()
 	channelCache.Set(channelID, channel)
 	channelStatsNeedUpdate[channelID] = struct{}{}
-	channelDailyAdd(channelID, metrics)
+	// 持有 channelStatsNeedUpdateLock 时跨日落库会拖住其他渠道统计的写入, 但一天只发生一次。
+	channelDaily.add(channelID, metrics)
 	return nil
 }
 
@@ -465,8 +418,10 @@ func StatsAPIKeyUpdate(apiKeyID int, metrics model.StatsMetrics) error {
 		}
 	}
 	apiKeyCache.StatsMetrics.Add(metrics)
+	apiKeyCache.LastUsedAt = time.Now().Unix()
 	statsAPIKeyCache.Set(apiKeyID, apiKeyCache)
 	statsAPIKeyCacheNeedUpdate[apiKeyID] = struct{}{}
+	apiKeyDaily.add(apiKeyID, metrics)
 	return nil
 }
 
@@ -479,6 +434,11 @@ func StatsAPIKeyDel(id int) error {
 	statsAPIKeyCache.Del(id)
 	delete(statsAPIKeyCacheNeedUpdate, id)
 	statsAPIKeyCacheNeedUpdateLock.Unlock()
+	apiKeyDaily.remove(id)
+	// 每日统计没有外键可级联, 随 API Key 一并删除。
+	if err := db.GetDB().Where("api_key_id = ?", id).Delete(&model.StatsAPIKeyDaily{}).Error; err != nil {
+		return err
+	}
 	return db.GetDB().Delete(&model.StatsAPIKey{}, id).Error
 }
 
@@ -638,13 +598,21 @@ func statsRefreshCache(ctx context.Context) error {
 	if err := dbConn.Where("date = ?", today).Find(&todayChannels).Error; err != nil {
 		return fmt.Errorf("failed to get channel daily stats: %v", err)
 	}
-	channelDailyLock.Lock()
-	channelDailyDate = today
-	channelDailyCache = make(map[int]model.StatsMetrics, len(todayChannels))
+	channels := make(map[int]model.StatsMetrics, len(todayChannels))
 	for _, row := range todayChannels {
-		channelDailyCache[row.ChannelID] = row.StatsMetrics
+		channels[row.ChannelID] = row.StatsMetrics
 	}
-	channelDailyLock.Unlock()
+	channelDaily.reset(today, channels)
+
+	var todayAPIKeys []model.StatsAPIKeyDaily
+	if err := dbConn.Where("date = ?", today).Find(&todayAPIKeys).Error; err != nil {
+		return fmt.Errorf("failed to get api key daily stats: %v", err)
+	}
+	apiKeys := make(map[int]model.StatsMetrics, len(todayAPIKeys))
+	for _, row := range todayAPIKeys {
+		apiKeys[row.APIKeyID] = row.StatsMetrics
+	}
+	apiKeyDaily.reset(today, apiKeys)
 
 	return nil
 }

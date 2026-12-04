@@ -84,6 +84,7 @@ func APIKeyDelete(id int, ctx context.Context) error {
 	}
 	apiKeyCache.Del(k.ID)
 	apiKeyIDMap.Del(k.APIKey)
+	apiKeyRuntimeDel(k.ID)
 	return nil
 }
 

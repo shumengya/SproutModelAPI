@@ -41,7 +41,15 @@ type StatsDaily struct {
 }
 
 type StatsAPIKey struct {
-	APIKeyID int `json:"api_key_id" gorm:"primaryKey"`
+	APIKeyID   int   `json:"api_key_id" gorm:"primaryKey"`
+	LastUsedAt int64 `json:"last_used_at" gorm:"not null;default:0"` // 最近一次请求结束的 Unix 秒, 0 表示从未使用。
+	StatsMetrics
+}
+
+// StatsAPIKeyDaily 是单个 API Key 按日累计的请求级统计, 供每日费用限额与密钥页的近 30 天趋势使用。
+type StatsAPIKeyDaily struct {
+	APIKeyID int    `json:"api_key_id" gorm:"primaryKey;autoIncrement:false"`
+	Date     string `json:"date" gorm:"primaryKey"` // 20060102
 	StatsMetrics
 }
 

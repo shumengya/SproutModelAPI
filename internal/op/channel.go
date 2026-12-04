@@ -278,9 +278,7 @@ func ChannelDel(id int, ctx context.Context) error {
 	channelCache.Del(id)
 	delete(channelStatsNeedUpdate, id)
 	channelStatsNeedUpdateLock.Unlock()
-	channelDailyLock.Lock()
-	delete(channelDailyCache, id)
-	channelDailyLock.Unlock()
+	channelDaily.remove(id)
 	// 每日统计没有外键可级联, 随渠道一并删除。
 	if err := db.GetDB().WithContext(ctx).Where("channel_id = ?", id).Delete(&model.StatsChannelDaily{}).Error; err != nil {
 		return fmt.Errorf("failed to delete channel daily stats: %w", err)

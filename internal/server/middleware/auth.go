@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -75,6 +76,31 @@ func APIKeyAuth() gin.HandlerFunc {
 		c.Set("supported_models", apiKeyObj.SupportedModels)
 		c.Set("api_key_id", apiKeyObj.ID)
 		c.Set("api_key_group_id", apiKeyObj.GroupID)
+		c.Next()
+	}
+}
+
+// APIKeyLimit 在转发入口按 API Key 的每日费用、并发与每分钟请求数限制放行, 须挂在 APIKeyAuth 之后。
+// 只用于转发路由: 模型列表与 Key 自助面板不占并发, 也不计入 RPM。
+func APIKeyLimit() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		apiKey, err := op.APIKeyGet(c.GetInt("api_key_id"), c.Request.Context())
+		if err != nil {
+			resp.Error(c, http.StatusUnauthorized, resp.ErrUnauthorized)
+			c.Abort()
+			return
+		}
+		release, reason := op.APIKeyAcquire(apiKey)
+		if reason != "" {
+			// 先读完请求体再回错误: 带 Connection: close 的客户端已把请求体发出, 服务端不读就关连接,
+			// 操作系统会回 RST, 客户端收不到这个 429, 只看到连接被重置, 也就不会按限流退避重试。
+			_, _ = io.Copy(io.Discard, io.LimitReader(c.Request.Body, 8<<20))
+			resp.Error(c, http.StatusTooManyRequests, string(reason))
+			c.Abort()
+			return
+		}
+		// 流式响应在处理函数内写完才返回, 并发名额覆盖整个响应过程。
+		defer release()
 		c.Next()
 	}
 }

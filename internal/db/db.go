@@ -69,6 +69,7 @@ func InitDB(dbType, dsn string, debug bool) error {
 		&model.StatsAPIKey{},
 		&model.StatsHour{},
 		&model.StatsChannelDaily{},
+		&model.StatsAPIKeyDaily{},
 		&model.RequestLog{},
 		&migrate.MigrationRecord{},
 	); err != nil {
