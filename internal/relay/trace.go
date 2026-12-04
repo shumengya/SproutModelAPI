@@ -31,6 +31,10 @@ type HTTPTrace struct {
 	Body       string            `json:"body"`                  // 正文; 流式响应为按原样拼接的 SSE 事件。
 	Truncated  bool              `json:"truncated,omitempty"`   // 正文超过上限被截断。
 	BodyRef    string            `json:"body_ref,omitempty"`    // 仅出现在落盘文件里: 正文与另一处完全相同时只存引用, 读取时还原。
+	// 记录期间正文写在这里, 由 materialized 转成 Body。
+	// 流式响应每个事件追加一次, 若直接 Body += text, 每次都要整段复制: 一个 512KB 的正文累计复制约 700MB,
+	// 并发时 GC 压力直接拖慢转发。
+	buf []byte
 }
 
 // appendBody 追加正文, 超过上限的部分丢弃并标记截断。
@@ -38,18 +42,25 @@ func (h *HTTPTrace) appendBody(text string) {
 	if h.Truncated {
 		return
 	}
-	if len(h.Body)+len(text) > traceBodyLimit {
-		h.Body += text[:max(0, traceBodyLimit-len(h.Body))]
+	if len(h.buf)+len(text) > traceBodyLimit {
+		h.buf = append(h.buf, text[:max(0, traceBodyLimit-len(h.buf))]...)
 		h.Truncated = true
 		return
 	}
-	h.Body += text
+	h.buf = append(h.buf, text...)
 }
 
 // setBody 整体写入正文, 超过上限时截断。
 func (h *HTTPTrace) setBody(body []byte) {
-	h.Body, h.Truncated = "", false
+	h.buf, h.Truncated = h.buf[:0], false
 	h.appendBody(string(body))
+}
+
+// materialized 返回把记录缓冲转成 Body 的副本, 供序列化; 副本不再引用缓冲, 之后的追加不影响它。
+func (h HTTPTrace) materialized() HTTPTrace {
+	h.Body = string(h.buf)
+	h.buf = nil
+	return h
 }
 
 // RoundTrace 是一轮上游调用的完整记录。
@@ -180,9 +191,13 @@ func (t *traceRecorder) snapshot() RequestTrace {
 	defer t.mu.Unlock()
 
 	out := t.trace
+	out.ClientRequest = out.ClientRequest.materialized()
+	out.ClientResponse = out.ClientResponse.materialized()
 	out.Rounds = make([]RoundTrace, len(t.trace.Rounds))
 	for i, round := range t.trace.Rounds {
 		round.EventTypes = append([]string(nil), round.EventTypes...)
+		round.Request = round.Request.materialized()
+		round.Response = round.Response.materialized()
 		out.Rounds[i] = round
 	}
 	return out
