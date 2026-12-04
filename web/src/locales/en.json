@@ -466,7 +466,8 @@
                 "enabled": "Channel enabled",
                 "disabled": "Channel disabled"
             },
-            "noProtocol": "No granted protocol"
+            "noProtocol": "No granted protocol",
+            "totalToken": "Tokens"
         },
         "stats": {
             "totalRequests": "Total Requests",
@@ -555,7 +556,9 @@
             "modelPickerDetectCost": "about {count} real requests",
             "modelPickerNoDetectHint": "Protocols are guessed from the model list; test later with ⚡",
             "modelPickerConfirm": "Add {count}",
-            "modelPickerAdded": "Added {count} models"
+            "modelPickerAdded": "Added {count} models",
+            "icon": "Icon",
+            "iconNone": "No icon"
         }
     }
 }

@@ -6,12 +6,13 @@ import {
     MorphingDialogDescription,
 } from '@/components/ui/morphing-dialog';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, DollarSign, Layers, MessageSquare, XCircle } from 'lucide-react';
+import { CheckCircle2, DollarSign, FileText, Layers, MessageSquare, XCircle } from 'lucide-react';
 import { type ChannelStatsFormatted, useEnableChannel } from '@/api/channel';
 import { usePageActionsStore } from '@/components/common/PageActions';
 import { ChannelStats } from './Stats';
 import { ProtocolBadges } from '@/components/common/ProtocolBadges';
 import { ChannelForm } from './Form';
+import { ChannelIcon } from './IconPicker';
 import { useTranslations } from 'use-intl';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Switch } from '@/components/ui/switch';
@@ -34,13 +35,21 @@ export function Card({ channel }: { channel: ChannelStatsFormatted }) {
         { icon: <Layers className="size-4 shrink-0 text-primary" />, label: t('model'), value: channel.models.length },
         { icon: <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />, label: t('successRequests'), value: metrics.request_success.formatted.value },
         { icon: <XCircle className="size-4 shrink-0 text-destructive" />, label: t('failedRequests'), value: metrics.request_failed.formatted.value },
+        { icon: <FileText className="size-4 shrink-0 text-primary" />, label: t('totalToken'), value: metrics.total_token.formatted.value, unit: metrics.total_token.formatted.unit },
         { icon: <DollarSign className="size-4 shrink-0 text-primary" />, label: t('totalCost'), value: metrics.total_cost.formatted.value, unit: metrics.total_cost.formatted.unit },
     ];
 
-    // 网格布局的统计项
+    // 网格布局的统计项挤在一行, 名称只放悬停提示; 请求次数不足千次时显示整数, 格式化后的 9.00 次读起来别扭。
+    const requestCount = metrics.request_count;
     const gridMetrics = [
-        { icon: <MessageSquare className="size-4 shrink-0 text-primary" />, label: t('requestCount'), metric: metrics.request_count },
-        { icon: <DollarSign className="size-4 shrink-0 text-primary" />, label: t('totalCost'), metric: metrics.total_cost },
+        {
+            icon: <MessageSquare className="size-3.5 shrink-0 text-primary" />,
+            label: t('requestCount'),
+            value: requestCount.raw < 1000 ? String(requestCount.raw) : requestCount.formatted.value,
+            unit: requestCount.raw < 1000 ? '' : requestCount.formatted.unit,
+        },
+        { icon: <FileText className="size-3.5 shrink-0 text-primary" />, label: t('totalToken'), ...metrics.total_token.formatted },
+        { icon: <DollarSign className="size-3.5 shrink-0 text-primary" />, label: t('totalCost'), ...metrics.total_cost.formatted },
     ];
 
     const handleEnableChange = (checked: boolean) => {
@@ -65,14 +74,17 @@ export function Card({ channel }: { channel: ChannelStatsFormatted }) {
                     className="flex flex-col gap-4 rounded-3xl border border-border bg-card text-card-foreground p-4"
                 >
                     <header className="flex items-center justify-between gap-2">
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <h3 className="text-lg font-bold truncate min-w-0">{channel.channel_name}</h3>
-                            </TooltipTrigger>
-                            <TooltipContent key={channel.channel_name} side="top" sideOffset={10} align="center">
-                                {channel.channel_name}
-                            </TooltipContent>
-                        </Tooltip>
+                        <div className="flex min-w-0 items-center gap-2">
+                            <ChannelIcon icon={channel.icon} name={channel.channel_name} className="size-7" />
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <h3 className="text-lg font-bold truncate min-w-0">{channel.channel_name}</h3>
+                                </TooltipTrigger>
+                                <TooltipContent key={channel.channel_name} side="top" sideOffset={10} align="center">
+                                    {channel.channel_name}
+                                </TooltipContent>
+                            </Tooltip>
+                        </div>
                         <div className="flex shrink-0 items-center gap-1">
                             <Switch
                                 checked={channel.enabled}
@@ -87,7 +99,7 @@ export function Card({ channel }: { channel: ChannelStatsFormatted }) {
                     <ProtocolBadges protocols={channel.protocols} emptyText={t('noProtocol')} className="-mt-2" />
 
                     {layout === 'list' ? (
-                        <dl className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+                        <dl className="grid grid-cols-2 gap-2 lg:grid-cols-6">
                             {listMetrics.map(({ icon, label, value, unit }) => (
                                 <div key={label} className="rounded-2xl border border-border/70 bg-background/80 p-2">
                                     <dt className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -102,16 +114,16 @@ export function Card({ channel }: { channel: ChannelStatsFormatted }) {
                             ))}
                         </dl>
                     ) : (
-                        <dl className="grid grid-cols-1 gap-3">
-                            {gridMetrics.map(({ icon, label, metric }) => (
-                                <div key={label} className="rounded-2xl border border-border/70 bg-background/80 p-2">
-                                    <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <dl className="flex items-center justify-between gap-2 rounded-2xl border border-border/70 bg-background/80 px-3 py-2">
+                            {gridMetrics.map(({ icon, label, value, unit }) => (
+                                <div key={label} title={label} className="flex min-w-0 items-center gap-1">
+                                    <dt className="shrink-0">
                                         {icon}
-                                        <span className="truncate">{label}</span>
+                                        <span className="sr-only">{label}</span>
                                     </dt>
-                                    <dd className="mt-1 text-right text-xl font-bold">
-                                        {metric.formatted.value}
-                                        <span className="ml-1 text-xs font-normal text-muted-foreground">{metric.formatted.unit}</span>
+                                    <dd className="truncate text-sm font-bold tabular-nums">
+                                        {value}
+                                        {unit && <span className="ml-0.5 text-xs font-normal text-muted-foreground">{unit}</span>}
                                     </dd>
                                 </div>
                             ))}

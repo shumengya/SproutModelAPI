@@ -71,6 +71,7 @@ export type ChannelDetail = {
     param_override: string;
     channel_proxy: string;
     match_regex: string;
+    icon: string; // 卡片图标 ID, 对应 lib/brand-icons 的 id; 空串表示未设置。
 };
 
 // ChannelModelStats 是单个渠道模型的累计统计，自带名称。
@@ -86,6 +87,7 @@ export type ChannelModelStats = StatsMetrics & {
 export type ChannelStats = StatsMetrics & {
     channel_id: number;
     channel_name: string;
+    icon: string;
     enabled: boolean;
     protocols: number; // 渠道全部授权的协议并集，即该渠道实际能讲的协议。
     models: ChannelModelStats[];
@@ -104,6 +106,7 @@ export type ChannelModelStatsFormatted = {
 export type ChannelStatsFormatted = {
     channel_id: number;
     channel_name: string;
+    icon: string;
     enabled: boolean;
     protocols: number;
     models: ChannelModelStatsFormatted[];
@@ -134,6 +137,7 @@ const channelStatsFormattedQueryOptions = queryOptions({
     select: (data) => data.map((item): ChannelStatsFormatted => ({
         channel_id: item.channel_id,
         channel_name: item.channel_name,
+        icon: item.icon,
         enabled: item.enabled,
         protocols: item.protocols,
         models: item.models.map((channelModel) => ({

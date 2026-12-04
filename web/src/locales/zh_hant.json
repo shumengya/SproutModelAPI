@@ -466,7 +466,8 @@
                 "enabled": "供應源已啟用",
                 "disabled": "供應源已停用"
             },
-            "noProtocol": "暫無授權協議"
+            "noProtocol": "暫無授權協議",
+            "totalToken": "消耗 Token"
         },
         "stats": {
             "totalRequests": "總請求",
@@ -555,7 +556,9 @@
             "modelPickerDetectCost": "將發出約 {count} 次真實請求",
             "modelPickerNoDetectHint": "先依模型列表介面推斷協議，之後可在模型頁點 ⚡ 檢測",
             "modelPickerConfirm": "加入 {count} 個",
-            "modelPickerAdded": "已加入 {count} 個模型"
+            "modelPickerAdded": "已加入 {count} 個模型",
+            "icon": "圖示",
+            "iconNone": "不設圖示"
         }
     }
 }

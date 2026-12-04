@@ -466,7 +466,8 @@
                 "enabled": "渠道已启用",
                 "disabled": "渠道已禁用"
             },
-            "noProtocol": "暂无授权协议"
+            "noProtocol": "暂无授权协议",
+            "totalToken": "消耗 Token"
         },
         "stats": {
             "totalRequests": "总请求",
@@ -555,7 +556,9 @@
             "modelPickerDetectCost": "将发出约 {count} 次真实请求",
             "modelPickerNoDetectHint": "先按模型列表接口推断协议，之后可在模型页点 ⚡ 检测",
             "modelPickerConfirm": "加入 {count} 个",
-            "modelPickerAdded": "已加入 {count} 个模型"
+            "modelPickerAdded": "已加入 {count} 个模型",
+            "icon": "图标",
+            "iconNone": "不设图标"
         }
     }
 }

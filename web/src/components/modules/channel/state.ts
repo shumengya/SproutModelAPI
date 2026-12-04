@@ -20,6 +20,7 @@ export type ChannelFormState = {
     channel_proxy: string;
     param_override: string;
     match_regex: string;
+    icon: string;
 };
 
 // upstreamOf 返回对外名称实际请求的上游模型名。
@@ -50,6 +51,7 @@ export const emptyFormState: ChannelFormState = {
     channel_proxy: '',
     param_override: '',
     match_regex: '',
+    icon: '',
 };
 
 // fromChannel 把渠道完整配置还原为表单状态; 授权读写都按名称, 直接建索引即可。
@@ -72,6 +74,7 @@ export function fromChannel(channel: ChannelDetail): ChannelFormState {
         channel_proxy: channel.channel_proxy,
         param_override: channel.param_override,
         match_regex: channel.match_regex,
+        icon: channel.icon,
     };
 }
 
@@ -92,6 +95,7 @@ export function toChannelConfig(state: ChannelFormState) {
         channel_proxy: state.channel_proxy.trim(),
         param_override: state.param_override.trim(),
         match_regex: state.match_regex.trim(),
+        icon: state.icon,
     };
 }
 

@@ -40,6 +40,7 @@ type ChannelConfig struct {
 	CustomHeader             []CustomHeader `json:"custom_header" gorm:"serializer:json"`                                                               // 追加到上游请求的 Header。
 	ParamOverride            string         `json:"param_override"`                                                                                     // 请求参数覆盖配置; 留空表示不覆盖。
 	MatchRegex               string         `json:"match_regex"`                                                                                        // 拉取模型列表时的过滤表达式; 留空表示不过滤。
+	Icon                     string         `json:"icon" gorm:"not null;default:''"`                                                                    // 卡片图标的 ID, 对应前端图标表, 后端不解读; 留空表示不设图标。
 }
 
 // 单个上游渠道的共享配置; 路径按协议分别配置, 凭据由 ChannelKey 提供。
@@ -124,6 +125,7 @@ type ChannelGrantConfig struct {
 type ChannelStats struct {
 	ChannelID    int                 `json:"channel_id"`   // 渠道主键。
 	ChannelName  string              `json:"channel_name"` // 渠道名称。
+	Icon         string              `json:"icon"`         // 渠道图标 ID, 卡片左上角展示用。
 	Enabled      bool                `json:"enabled"`      // 渠道是否可用, 供列表页的开关与过滤使用。
 	Protocols    Protocol            `json:"protocols"`    // 渠道全部授权的协议并集, 即该渠道实际能讲的协议; 卡片据此标注。
 	Models       []ChannelModelStats `json:"models"`       // 该渠道各模型的独立统计, 恒为数组; 长度即渠道的模型个数。

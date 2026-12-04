@@ -61,6 +61,7 @@ func ChannelStatsList() []model.ChannelStats {
 		stats = append(stats, model.ChannelStats{
 			ChannelID:    channel.ID,
 			ChannelName:  channel.Name,
+			Icon:         channel.Icon,
 			Enabled:      channel.Enabled,
 			Protocols:    protocolsByChannel[channel.ID],
 			Models:       models,
@@ -120,7 +121,7 @@ func ChannelUpdate(detail *model.ChannelDetail, ctx context.Context) (*model.Cha
 		if err := tx.Model(&model.Channel{}).Where("id = ?", detail.ID).
 			Select("name", "dialect", "enabled", "base_url",
 				"openai_chat_completion_path", "openai_response_path", "anthropic_message_path", "gemini_path",
-				"proxy", "channel_proxy", "custom_header", "param_override", "match_regex").
+				"proxy", "channel_proxy", "custom_header", "param_override", "match_regex", "icon").
 			Updates(&model.Channel{ChannelConfig: detail.ChannelConfig}).Error; err != nil {
 			return fmt.Errorf("failed to update channel: %w", err)
 		}
@@ -189,6 +190,7 @@ func NormalizeChannelConfig(config model.ChannelConfig) (model.ChannelConfig, er
 	config.ChannelProxy = strings.TrimSpace(config.ChannelProxy)
 	config.ParamOverride = strings.TrimSpace(config.ParamOverride)
 	config.MatchRegex = strings.TrimSpace(config.MatchRegex)
+	config.Icon = strings.TrimSpace(config.Icon)
 	return config, nil
 }
 

@@ -22,6 +22,7 @@ import { useSettingStore } from '@/stores/setting';
 import { cellKey, isConclusive, useProtocolDetection, type ProtocolDetection } from './detect';
 import { useModelProbe } from './probe';
 import { ModelPicker } from './ModelPicker';
+import { IconPicker } from './IconPicker';
 import {
     emptyFormState,
     fromChannel,
@@ -235,13 +236,20 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
                         <div className="space-y-4 pt-2">
                             <div className="space-y-2">
                                 <Label htmlFor={`${idPrefix}-name`}>{t('name')}</Label>
-                                <Input
-                                    id={`${idPrefix}-name`}
-                                    value={state.name}
-                                    onChange={(e) => setState({ ...state, name: e.target.value })}
-                                    className="rounded-xl"
-                                    required
-                                />
+                                <div className="flex items-center gap-2">
+                                    <IconPicker
+                                        value={state.icon}
+                                        name={state.name}
+                                        onChange={(icon) => setState({ ...state, icon })}
+                                    />
+                                    <Input
+                                        id={`${idPrefix}-name`}
+                                        value={state.name}
+                                        onChange={(e) => setState({ ...state, name: e.target.value })}
+                                        className="rounded-xl"
+                                        required
+                                    />
+                                </div>
                             </div>
                             <div className="space-y-2">
                                 <Label htmlFor={`${idPrefix}-base-url`}>{t('baseUrl')}</Label>
