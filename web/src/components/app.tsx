@@ -1,6 +1,5 @@
 import { lazy, Suspense, useDeferredValue, useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'motion/react';
 import { useAuth } from '@/api/user';
 import {
     apiKeyDashboardStatsQueryOptions,
@@ -124,34 +123,17 @@ export function AppContainer() {
         >
             <Suspense fallback={null}>
                 <InitialLoadingGate>
-                    <AnimatePresence mode="sync">
-                        <motion.div
-                            key={visibleItem}
-                            initial={{ opacity: 0, scale: 0.8 }}
-                            animate={{
-                                opacity: 1,
-                                scale: 1,
-                                transition: {
-                                    duration: 0.5,
-                                    ease: [0.16, 1, 0.3, 1],
-                                    delay: 0.1,
-                                },
-                            }}
-                            exit={{
-                                opacity: 0,
-                                scale: 0.98,
-                                transition: { duration: 0.25 },
-                            }}
-                            className="absolute inset-0 min-h-0 overflow-hidden"
-                        >
-                            {visibleItem === 'home' && <Home />}
-                            {visibleItem === 'channel' && <Channel />}
-                            {visibleItem === 'group' && <Group />}
-                            {visibleItem === 'model' && <Model />}
-                            {visibleItem === 'log' && <Log />}
-                            {visibleItem === 'setting' && <Setting />}
-                        </motion.div>
-                    </AnimatePresence>
+                    {/* 切页只做 150ms 的 CSS 淡入, 旧页立即卸载: 原先旧页淡出与新页从 0.8 倍放大同时进行,
+                        两页 DOM 并存, 缩放由 JS 逐帧写 transform, 每帧都要重绘重排, 切页时明显掉帧。
+                        纯透明度动画由合成线程完成, 不占主线程。 */}
+                    <div key={visibleItem} className="absolute inset-0 min-h-0 overflow-hidden animate-in fade-in duration-150">
+                        {visibleItem === 'home' && <Home />}
+                        {visibleItem === 'channel' && <Channel />}
+                        {visibleItem === 'group' && <Group />}
+                        {visibleItem === 'model' && <Model />}
+                        {visibleItem === 'log' && <Log />}
+                        {visibleItem === 'setting' && <Setting />}
+                    </div>
                 </InitialLoadingGate>
             </Suspense>
         </AppShell>

@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { AnimatePresence, motion } from 'motion/react';
 import { useTranslations } from 'use-intl';
 import Logo from '@/components/modules/logo';
 import { NAV_ITEMS, useAppStore } from '@/stores/app';
@@ -99,26 +98,19 @@ export function AppShell({ children, actions }: { children: ReactNode; actions?:
             <header className="my-3 md:my-6 flex flex-none items-center gap-x-2 px-2">
                 <Logo size={48} />
                 <div className="min-w-0 flex-1 overflow-hidden">
-                    <AnimatePresence mode="wait" custom={direction}>
-                        <motion.div
-                            key={currentPage}
-                            custom={direction}
-                            variants={{
-                                initial: (value: number) => ({ y: 32 * value, opacity: 0 }),
-                                animate: { y: 0, opacity: 1 },
-                                exit: (value: number) => ({ y: -32 * value, opacity: 0 }),
-                            }}
-                            initial="initial"
-                            animate="animate"
-                            exit="exit"
-                            transition={{ duration: 0.3 }}
-                            className="flex items-center"
-                        >
-                            <span className="mt-1 truncate text-3xl font-bold">
-                                {t(currentPage)}
-                            </span>
-                        </motion.div>
-                    </AnimatePresence>
+                    {/* 标题切换用 CSS 动画: 合成线程即可完成, 不像 JS 逐帧写 transform 那样每帧重绘整个页面图层;
+                        也不再等旧标题退场, 切页时标题立即开始进场。 */}
+                    <div
+                        key={currentPage}
+                        className={cn(
+                            'flex items-center animate-in fade-in duration-200',
+                            direction > 0 ? 'slide-in-from-bottom-4' : direction < 0 && 'slide-in-from-top-4',
+                        )}
+                    >
+                        <span className="mt-1 truncate text-3xl font-bold">
+                            {t(currentPage)}
+                        </span>
+                    </div>
                 </div>
                 {actions && <div className="ml-auto">{actions}</div>}
             </header>
