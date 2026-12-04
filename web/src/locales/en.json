@@ -44,7 +44,9 @@
         "group": "Group",
         "model": "Model",
         "log": "Log",
-        "setting": "Setting"
+        "setting": "Setting",
+        "collapse": "Collapse",
+        "expand": "Expand"
     },
     "toolbar": {
         "hideChannelName": "Blur channel names",

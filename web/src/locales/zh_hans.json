@@ -44,7 +44,9 @@
         "group": "分组",
         "model": "模型",
         "log": "日志",
-        "setting": "设置"
+        "setting": "设置",
+        "collapse": "收起",
+        "expand": "展开"
     },
     "toolbar": {
         "hideChannelName": "模糊渠道名称",

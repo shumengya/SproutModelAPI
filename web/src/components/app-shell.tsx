@@ -1,123 +1,138 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import Logo from '@/components/modules/logo';
-import { NAV_ITEMS, useAppStore } from '@/stores/app';
+import { NAV_ITEMS, useAppStore, type Page } from '@/stores/app';
 import { preloadPage } from '@/lib/page-preload';
 import { cn } from '@/lib/utils';
 
-// AppShell 作为普通用户界面的稳定布局层，统一渲染导航、顶栏和页面内容。
+// AppShell 作为普通用户界面的稳定布局层: 桌面端左侧是可收起的侧边栏, 移动端底部是图标 Dock。
 export function AppShell({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
     const currentPage = useAppStore((state) => state.currentPage);
     const direction = useAppStore((state) => state.direction);
     const setCurrentPage = useAppStore((state) => state.setCurrentPage);
+    const collapsed = useAppStore((state) => state.sidebarCollapsed);
+    const toggleSidebar = useAppStore((state) => state.toggleSidebar);
     const t = useTranslations('navbar');
-    const activeIndex = NAV_ITEMS.findIndex((route) => route.id === currentPage); // activeIndex 表示选中项在 Dock 中的位置。
-    const [hoveredIndex, setHoveredIndex] = useState<number | null>(null); // hoveredIndex 表示当前悬浮项的位置。
-    const [isNavHovered, setIsNavHovered] = useState(false); // isNavHovered 表示悬浮背景是否显示。
-    const hoverIndicatorRef = useRef<HTMLSpanElement>(null); // hoverIndicatorRef 用于在淡入前确认悬浮背景的新位置。
+    const tCommon = useTranslations('common');
+    const activeIndex = NAV_ITEMS.findIndex((route) => route.id === currentPage);
+
+    const go = (page: Page) => {
+        preloadPage(page);
+        setCurrentPage(page);
+    };
 
     return (
-        <div className="mx-auto flex h-dvh max-w-[96rem] animate-in flex-col overflow-hidden px-3 fade-in duration-300 md:grid md:grid-cols-[auto_1fr] md:grid-rows-[auto_minmax(0,1fr)] md:gap-x-6 md:px-6">
-            <div className="relative z-50 md:row-span-2 md:min-h-screen">
-                <nav
-                    aria-label="Main Navigation"
-                    className={cn(
-                        'fixed bottom-6 left-1/2 isolate -translate-x-1/2 flex animate-in items-center gap-1 p-3 fade-in zoom-in-95 duration-300',
-                        'md:sticky md:top-30 md:left-auto md:bottom-auto md:translate-x-0 md:flex-col md:gap-3',
-                        'bg-sidebar text-sidebar-foreground border border-sidebar-border rounded-3xl',
-                    )}
-                    onMouseLeave={() => setIsNavHovered(false)}
-                >
-                    <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute left-3 top-3 z-10 size-10 rounded-2xl bg-sidebar-primary transition-transform duration-300 ease-out [transform:translateX(var(--nav-offset-x))] md:size-12 md:[transform:translateY(var(--nav-offset-y))]"
-                        style={{
-                            '--nav-offset-x': `${activeIndex * 2.75}rem`,
-                            '--nav-offset-y': `${activeIndex * 3.75}rem`,
-                        } as CSSProperties}
-                    />
-                    <span
-                        ref={hoverIndicatorRef}
-                        aria-hidden="true"
-                        className={cn(
-                            'pointer-events-none absolute left-3 top-3 z-0 size-10 [transform:translateX(var(--nav-offset-x))] md:size-12 md:[transform:translateY(var(--nav-offset-y))]',
-                            isNavHovered ? 'transition-transform duration-300 ease-out' : 'transition-none',
-                        )}
-                        style={{
-                            '--nav-offset-x': `${(hoveredIndex ?? activeIndex) * 2.75}rem`,
-                            '--nav-offset-y': `${(hoveredIndex ?? activeIndex) * 3.75}rem`,
-                        } as CSSProperties}
-                    >
-                        <span
-                            className="absolute inset-0 rounded-2xl bg-sidebar-accent transition-opacity duration-350 ease-linear"
-                            style={{ opacity: isNavHovered ? 1 : 0 }}
-                        />
-                    </span>
-                    {NAV_ITEMS.map((route, index) => {
+        <div className="flex h-dvh animate-in overflow-hidden fade-in duration-300">
+            {/* 宽度切换不做过渡: 侧边栏变宽时右侧整页逐帧重排, 虚拟列表还会跟着逐帧重算列数。 */}
+            <aside
+                className={cn(
+                    'hidden h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex',
+                    collapsed ? 'w-[4.75rem]' : 'w-56',
+                )}
+            >
+                <div className="flex h-20 shrink-0 items-center gap-2.5 overflow-hidden px-5">
+                    <Logo size={34} />
+                    {!collapsed && <span className="truncate text-lg font-bold">{tCommon('appName')}</span>}
+                </div>
+                <nav aria-label="Main Navigation" className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-2">
+                    {NAV_ITEMS.map((route) => {
                         const isActive = currentPage === route.id;
-
                         return (
                             <button
                                 key={route.id}
                                 type="button"
                                 aria-label={route.label}
                                 aria-current={isActive ? 'page' : undefined}
-                                onMouseEnter={() => {
-                                    // 首次进入先在不可见状态下定位，避免背景从上一次位置移动过来。
-                                    if (isNavHovered) {
-                                        setHoveredIndex(index);
-                                    } else {
-                                        flushSync(() => setHoveredIndex(index));
-                                        hoverIndicatorRef.current?.getBoundingClientRect();
-                                        setIsNavHovered(true);
-                                    }
-                                    preloadPage(route.id);
-                                }}
+                                title={collapsed ? t(route.id) : undefined}
+                                onMouseEnter={() => preloadPage(route.id)}
                                 onFocus={() => preloadPage(route.id)}
-                                onTouchStart={() => preloadPage(route.id)}
-                                onClick={() => {
-                                    preloadPage(route.id);
-                                    setCurrentPage(route.id);
-                                }}
+                                onClick={() => go(route.id)}
                                 className={cn(
-                                    'relative z-20 flex size-10 items-center justify-center rounded-2xl p-2 transition-[color,scale] duration-150 ease-linear hover:z-30 hover:scale-110 active:scale-95 md:size-12 md:p-3',
-                                    isActive ? 'text-sidebar-primary-foreground' : 'text-sidebar-foreground/60',
+                                    'flex h-11 shrink-0 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors',
+                                    isActive
+                                        ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                                        : 'text-sidebar-foreground/70 hover:bg-foreground/5 hover:text-sidebar-foreground',
                                 )}
                             >
-                                <span className="relative z-10">
-                                    <route.icon strokeWidth={2} />
-                                </span>
+                                <route.icon className="size-5 shrink-0" strokeWidth={2} />
+                                {!collapsed && <span className="truncate">{t(route.id)}</span>}
                             </button>
                         );
                     })}
                 </nav>
+                <div className="shrink-0 border-t border-sidebar-border p-3">
+                    <button
+                        type="button"
+                        onClick={toggleSidebar}
+                        title={collapsed ? t('expand') : undefined}
+                        className="flex h-10 w-full items-center gap-3 rounded-xl px-3.5 text-sm text-sidebar-foreground/60 transition-colors hover:bg-foreground/5 hover:text-sidebar-foreground"
+                    >
+                        {collapsed ? <ChevronsRight className="size-5 shrink-0" /> : <ChevronsLeft className="size-5 shrink-0" />}
+                        {!collapsed && <span>{t('collapse')}</span>}
+                    </button>
+                </div>
+            </aside>
+
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+                <div className="mx-auto flex h-full w-full max-w-[90rem] min-h-0 flex-col px-3 md:px-6">
+                    <header className="my-3 md:my-6 flex flex-none items-center gap-x-2 px-2">
+                        {/* 桌面端标识已在侧边栏顶部 */}
+                        <span className="md:hidden"><Logo size={40} /></span>
+                        <div className="min-w-0 flex-1 overflow-hidden">
+                            {/* 标题切换用 CSS 动画: 合成线程即可完成, 不像 JS 逐帧写 transform 那样每帧重绘整个页面图层;
+                                也不再等旧标题退场, 切页时标题立即开始进场。 */}
+                            <div
+                                key={currentPage}
+                                className={cn(
+                                    'flex items-center animate-in fade-in duration-200',
+                                    direction > 0 ? 'slide-in-from-bottom-4' : direction < 0 && 'slide-in-from-top-4',
+                                )}
+                            >
+                                <span className="mt-1 truncate text-3xl font-bold">
+                                    {t(currentPage)}
+                                </span>
+                            </div>
+                        </div>
+                        {actions && <div className="ml-auto">{actions}</div>}
+                    </header>
+
+                    <main className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
+                        {children}
+                    </main>
+                </div>
             </div>
 
-            <header className="my-3 md:my-6 flex flex-none items-center gap-x-2 px-2">
-                <Logo size={48} />
-                <div className="min-w-0 flex-1 overflow-hidden">
-                    {/* 标题切换用 CSS 动画: 合成线程即可完成, 不像 JS 逐帧写 transform 那样每帧重绘整个页面图层;
-                        也不再等旧标题退场, 切页时标题立即开始进场。 */}
-                    <div
-                        key={currentPage}
-                        className={cn(
-                            'flex items-center animate-in fade-in duration-200',
-                            direction > 0 ? 'slide-in-from-bottom-4' : direction < 0 && 'slide-in-from-top-4',
-                        )}
-                    >
-                        <span className="mt-1 truncate text-3xl font-bold">
-                            {t(currentPage)}
-                        </span>
-                    </div>
-                </div>
-                {actions && <div className="ml-auto">{actions}</div>}
-            </header>
-
-            <main className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
-                {children}
-            </main>
+            {/* 移动端底部 Dock: 屏幕太窄放不下侧边栏, 只显示图标, 选中背景随选中项平移。 */}
+            <nav
+                aria-label="Mobile Navigation"
+                className="fixed bottom-6 left-1/2 z-50 isolate flex -translate-x-1/2 animate-in items-center gap-1 rounded-3xl border border-sidebar-border bg-sidebar p-3 text-sidebar-foreground fade-in zoom-in-95 duration-300 md:hidden"
+            >
+                <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-3 z-0 size-10 rounded-2xl bg-sidebar-primary transition-transform duration-300 ease-out [transform:translateX(var(--nav-offset-x))]"
+                    style={{ '--nav-offset-x': `${activeIndex * 2.75}rem` } as CSSProperties}
+                />
+                {NAV_ITEMS.map((route) => {
+                    const isActive = currentPage === route.id;
+                    return (
+                        <button
+                            key={route.id}
+                            type="button"
+                            aria-label={route.label}
+                            aria-current={isActive ? 'page' : undefined}
+                            onTouchStart={() => preloadPage(route.id)}
+                            onClick={() => go(route.id)}
+                            className={cn(
+                                'relative z-10 flex size-10 items-center justify-center rounded-2xl p-2 transition-[color,scale] duration-150 ease-linear active:scale-95',
+                                isActive ? 'text-sidebar-primary-foreground' : 'text-sidebar-foreground/60',
+                            )}
+                        >
+                            <route.icon strokeWidth={2} />
+                        </button>
+                    );
+                })}
+            </nav>
         </div>
     );
 }

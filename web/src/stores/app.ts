@@ -25,6 +25,8 @@ interface AppState {
     currentPage: Page; // 当前选中的固定页面。
     direction: number; // 页面名称切换时的滚动方向。
     setCurrentPage: (page: Page) => void; // 切换当前页面。
+    sidebarCollapsed: boolean; // 桌面侧边栏是否收起为只显示图标。
+    toggleSidebar: () => void;
 }
 
 // useAppStore 保存应用当前页面及页面名称切换方向。
@@ -38,6 +40,8 @@ export const useAppStore = create<AppState>()(
                 const nextIndex = NAV_ORDER.indexOf(page);
                 set({ currentPage: page, direction: nextIndex > currentIndex ? 1 : -1 });
             },
+            sidebarCollapsed: false,
+            toggleSidebar: () => set({ sidebarCollapsed: !get().sidebarCollapsed }),
         }),
         {
             name: 'nav-storage',
