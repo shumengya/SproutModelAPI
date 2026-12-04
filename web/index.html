@@ -12,8 +12,10 @@
     <meta name="mobile-web-app-status-bar-style" content="black" />
     <meta name="mobile-web-app-title" content="SproutModelAPI" />
     <link rel="manifest" href="./manifest.json" />
-    <link rel="icon" href="./favicon.ico" sizes="any" />
-    <link rel="apple-touch-icon" href="./apple-icon.png" />
+    <!-- 图标地址带版本号: 浏览器的图标缓存和 Service Worker 都按地址缓存, 换图标时改版本号才会立即生效。 -->
+    <link rel="icon" href="./favicon.ico?v=sprout" sizes="any" />
+    <link rel="icon" href="./logo.svg?v=sprout" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-icon.png?v=sprout" />
     <title>萌芽中转网关 · SproutModelAPI</title>
     <script>
       const theme = localStorage.getItem('theme');
