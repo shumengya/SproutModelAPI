@@ -8,6 +8,7 @@ export const pageImports = {
     model: () => import('@/components/modules/model'),
     apikey: () => import('@/components/modules/apikey'),
     log: () => import('@/components/modules/log'),
+    docs: () => import('@/components/modules/docs'),
     setting: () => import('@/components/modules/setting'),
 };
 

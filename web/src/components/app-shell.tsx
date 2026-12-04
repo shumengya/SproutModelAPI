@@ -111,12 +111,12 @@ export function AppShell({ children, actions }: { children: ReactNode; actions?:
             {/* 移动端底部 Dock: 屏幕太窄放不下侧边栏, 只显示图标, 选中背景随选中项平移。 */}
             <nav
                 aria-label="Mobile Navigation"
-                className="fixed bottom-6 left-1/2 z-50 isolate flex -translate-x-1/2 animate-in items-center gap-1 rounded-3xl border border-sidebar-border bg-sidebar p-3 text-sidebar-foreground fade-in zoom-in-95 duration-300 md:hidden"
+                className="fixed bottom-6 left-1/2 z-50 isolate flex -translate-x-1/2 animate-in items-center gap-1 rounded-3xl border border-sidebar-border bg-sidebar p-3 text-sidebar-foreground fade-in zoom-in-95 duration-300 [--nav-item:2.5rem] max-[25rem]:[--nav-item:2.25rem] md:hidden"
             >
                 <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-3 top-3 z-0 size-10 rounded-2xl bg-primary/15 transition-transform duration-300 ease-out [transform:translateX(var(--nav-offset-x))]"
-                    style={{ '--nav-offset-x': `${activeIndex * 2.75}rem` } as CSSProperties}
+                    className="pointer-events-none absolute left-3 top-3 z-0 size-(--nav-item) rounded-2xl bg-primary/15 transition-transform duration-300 ease-out [transform:translateX(calc((var(--nav-item)_+_0.25rem)_*_var(--nav-index)))]"
+                    style={{ '--nav-index': activeIndex } as CSSProperties}
                 />
                 {NAV_ITEMS.map((route) => {
                     const isActive = currentPage === route.id;
@@ -129,7 +129,7 @@ export function AppShell({ children, actions }: { children: ReactNode; actions?:
                             onTouchStart={() => preloadPage(route.id)}
                             onClick={() => go(route.id)}
                             className={cn(
-                                'relative z-10 flex size-10 items-center justify-center rounded-2xl p-2 transition-[color,scale] duration-150 ease-linear active:scale-95',
+                                'relative z-10 flex size-(--nav-item) items-center justify-center rounded-2xl p-2 max-[25rem]:p-1.5 transition-[color,scale] duration-150 ease-linear active:scale-95',
                                 isActive ? 'text-primary' : 'text-sidebar-foreground/60',
                             )}
                         >

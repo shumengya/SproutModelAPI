@@ -47,7 +47,8 @@
         "setting": "Setting",
         "collapse": "Collapse",
         "expand": "Expand",
-        "apikey": "API Keys"
+        "apikey": "API Keys",
+        "docs": "Docs"
     },
     "toolbar": {
         "hideChannelName": "Blur channel names",
@@ -687,5 +688,183 @@
             "tokens": "Total tokens"
         },
         "cycleIdle": "Starts with the first request"
+    },
+    "docs": {
+        "toc": "Contents",
+        "baseUrl": "Gateway URL",
+        "baseUrlHint": "Use this address in clients (OpenAI-style clients usually need /v1)",
+        "go": "Open",
+        "placeholder": {
+            "key": "your-api-key",
+            "model": "model-id",
+            "hello": "Hello"
+        },
+        "intro": {
+            "title": "Overview",
+            "lead": "SproutModelAPI is a personal LLM API gateway. It gathers upstream channels into groups and exposes them behind one API key and the real model IDs, converting between the OpenAI, Anthropic and Gemini protocols. It ships as a single binary.",
+            "features": [
+                {
+                    "title": "Relay groups",
+                    "desc": "A group holds channels, or only some of a channel's models. Keys are bound to a group, and clients request real model IDs."
+                },
+                {
+                    "title": "Four protocols",
+                    "desc": "OpenAI Chat, OpenAI Responses, Anthropic Messages and Gemini. Same-protocol requests pass through; others are converted."
+                },
+                {
+                    "title": "Protocol probing",
+                    "desc": "Adding a model sends one real request per protocol, and only the protocols that pass are enabled."
+                },
+                {
+                    "title": "Model name mapping",
+                    "desc": "Rename messy upstream model names to standard IDs or add aliases. Spellings such as claude-sonnet-5.5 and claude-sonnet-5-5 match each other."
+                },
+                {
+                    "title": "Failover",
+                    "desc": "Channels in a group are tried in order, with cooldown after failures, recovery probes and affinity after a switch."
+                },
+                {
+                    "title": "Key quotas",
+                    "desc": "5-hour, daily, weekly, monthly and total cost caps, plus concurrency and requests-per-minute limits, like a subscription plan."
+                },
+                {
+                    "title": "Request traces",
+                    "desc": "Inspect the client request, every upstream round trip and the response of each request. Traces survive restarts."
+                },
+                {
+                    "title": "Pricing stats",
+                    "desc": "Prices sync from models.dev; tokens and cost are counted per channel, model, key and day."
+                }
+            ]
+        },
+        "start": {
+            "title": "Getting started",
+            "steps": [
+                {
+                    "title": "Add a channel",
+                    "desc": "On the Channel page, enter the upstream URL and key, click \"Fetch models\" to pick models, and optionally probe the protocols each model supports."
+                },
+                {
+                    "title": "Set up groups",
+                    "desc": "New channels join the default group automatically. You can also create groups with only some channels or models, and adjust channel order and routing."
+                },
+                {
+                    "title": "Create a key",
+                    "desc": "On the API Keys page, create a key and choose its group. Optionally restrict models and set cost quotas, concurrency, requests per minute and an expiry date."
+                },
+                {
+                    "title": "Connect a client",
+                    "desc": "Point the client's base URL at this gateway, enter the key, and use the public model IDs from the Model page."
+                }
+            ]
+        },
+        "endpoints": {
+            "title": "Endpoints",
+            "lead": "The client protocol does not need to match the channel protocol; the gateway converts between them.",
+            "head": {
+                "name": "Purpose",
+                "path": "Endpoint"
+            },
+            "rows": [
+                "OpenAI Chat",
+                "OpenAI Responses",
+                "Anthropic Messages",
+                "Gemini (streaming via :streamGenerateContent)",
+                "Model list",
+                "Key quota and usage"
+            ],
+            "auth": "Authentication: all four forms below work on every endpoint, so use whichever your client sends."
+        },
+        "clients": {
+            "title": "Client setup",
+            "lead": "The examples below already use this gateway's address. Replace the key and model ID.",
+            "claude": "Put this in ~/.claude/settings.json (%USERPROFILE%\\.claude\\settings.json on Windows), or set the same environment variables. ANTHROPIC_API_KEY works too.",
+            "codex": "Put this in ~/.codex/config.toml and export the key as SPROUT_API_KEY. wire_api can also be chat.",
+            "openai": "Official OpenAI SDK. base_url must include /v1.",
+            "gemini": "Google Gen AI SDK. base_url has no path.",
+            "curl": "Call the Anthropic Messages endpoint with curl."
+        },
+        "quota": {
+            "title": "Key quotas",
+            "lead": "Each key can have the limits below; leave a field empty for no limit. Cost uses the model prices (synced from models.dev and editable on the Model page), in US dollars.",
+            "items": [
+                {
+                    "title": "5-hour window",
+                    "desc": "The first request outside a window opens one, and the whole window resets 5 hours later. It does not slide hour by hour."
+                },
+                {
+                    "title": "Daily / weekly / monthly",
+                    "desc": "Cycles start at the key's first request and roll every 24 hours, every 7 days, or monthly on the same day and time, whether or not the key is used. Unused quota expires."
+                },
+                {
+                    "title": "Total",
+                    "desc": "Lifetime spending cap for the key; it never resets."
+                },
+                {
+                    "title": "Concurrency and RPM",
+                    "desc": "Requests in flight at the same time, and requests started in the last 60 seconds."
+                }
+            ],
+            "limited": "A cycle quota, concurrency or RPM limit returns 429 with a Retry-After header giving the seconds until it lifts (omitted for concurrency, which cannot be predicted). An exhausted total quota, a disabled key or an expired key returns 401.",
+            "queryTitle": "Check quota with the key",
+            "queryLead": "Key holders can call GET /v1/usage with the key itself to see each quota's limit, usage, remaining amount and reset time. It still answers when a quota is used up, and it does not count toward concurrency or RPM.",
+            "fields": [
+                {
+                    "name": "limit",
+                    "desc": "Cap; null means unlimited"
+                },
+                {
+                    "name": "used / remaining",
+                    "desc": "Amount spent and left; remaining is null when unlimited"
+                },
+                {
+                    "name": "percent",
+                    "desc": "Percentage used, 0-100; null when unlimited"
+                },
+                {
+                    "name": "reset_at",
+                    "desc": "Reset time (Unix seconds); 0 means the cycle has not started or never resets"
+                }
+            ]
+        },
+        "routing": {
+            "title": "Failover",
+            "items": [
+                "When several channels in a group serve the requested model, they are tried in the group's channel order.",
+                "A channel credential is retried according to \"Maximum Attempts\" and \"Retry Interval\". Once retries run out it cools down and is skipped, then probed for recovery.",
+                "After a successful switch to a backup channel, it stays in use for the \"Failover Affinity\" time to avoid flapping.",
+                "These settings, along with the non-stream timeout and first-stream-event timeout, live in the group's Routing settings."
+            ]
+        },
+        "data": {
+            "title": "Logs and data",
+            "items": [
+                "Request summaries are stored in the database for 30 days. Traces are stored as data/logs/<date>/<ID>.json.gz for 3 days, capped at 1GB in total.",
+                "Stats accumulate in memory and are written to the database on the \"Stats Save Interval\" set on the Setting page. Stop the service with Ctrl+C or SIGTERM; kill -9 loses the most recent stats.",
+                "Backups can be exported and imported on the Setting page.",
+                "Key holders can choose \"API Key\" on the login page to see their own usage."
+            ]
+        },
+        "faq": {
+            "title": "FAQ",
+            "items": [
+                {
+                    "q": "401 response",
+                    "a": "The key is wrong, disabled, expired, or its total quota is used up. The error message says which."
+                },
+                {
+                    "q": "429 response",
+                    "a": "A cycle quota, concurrency or RPM limit was hit. Wait for Retry-After, or call GET /v1/usage to see which limit is used up."
+                },
+                {
+                    "q": "Model not found",
+                    "a": "Use the public model ID from the Model page, and make sure the model is in the key's group. GET /v1/models lists the models the key can use."
+                },
+                {
+                    "q": "Cost stays at 0",
+                    "a": "Models missing from the price table are billed at 0. Add a price on the Model page."
+                }
+            ]
+        }
     }
 }

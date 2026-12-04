@@ -30,6 +30,7 @@ const HomeActions = lazy(() => pageImports.home().then((module) => ({ default: m
 const ChannelActions = lazy(() => pageImports.channel().then((module) => ({ default: module.ChannelActions })));
 const GroupActions = lazy(() => pageImports.group().then((module) => ({ default: module.GroupActions })));
 const ModelActions = lazy(() => pageImports.model().then((module) => ({ default: module.ModelActions })));
+const Docs = lazy(() => pageImports.docs().then((module) => ({ default: module.Docs })));
 const APIKeyActions = lazy(() => pageImports.apikey().then((module) => ({ default: module.APIKeyActions })));
 
 // InitialLoadingGate 在当前界面提交后淡出并移除 HTML 首屏加载动画。
@@ -138,6 +139,7 @@ export function AppContainer() {
                         {visibleItem === 'model' && <Model />}
                         {visibleItem === 'apikey' && <APIKeys />}
                         {visibleItem === 'log' && <Log />}
+                        {visibleItem === 'docs' && <Docs />}
                         {visibleItem === 'setting' && <Setting />}
                     </div>
                 </InitialLoadingGate>
