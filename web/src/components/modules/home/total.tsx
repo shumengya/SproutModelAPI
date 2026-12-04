@@ -19,12 +19,22 @@ export function Total() {
     const { data: stats } = useStatsTotal();
     const t = useTranslations('home.total');
 
-    const cards = [
+    const failed = stats?.request_failed;
+    // 全局失败次数挂在请求次数下面, 不单独占一格; 千次以下显示整数。
+    const failedHint = failed && failed.raw > 0
+        ? t('failedHint', { count: failed.raw < 1000 ? String(failed.raw) : `${failed.formatted.value}${failed.formatted.unit}` })
+        : undefined;
+
+    const cards: {
+        title: string;
+        headerIcon: typeof Activity;
+        items: { label: string; metric?: { formatted: { value: string; unit: string } }; icon: typeof Activity; bgColor: string; hint?: string }[];
+    }[] = [
         {
             title: t('requestStats'),
             headerIcon: Activity,
             items: [
-                { label: t('requestCount'), metric: stats?.request_count, icon: MessageSquare, bgColor: 'bg-primary/10' },
+                { label: t('requestCount'), metric: stats?.request_count, icon: MessageSquare, bgColor: 'bg-primary/10', hint: failedHint },
                 { label: t('timeConsumed'), metric: stats?.wait_time, icon: Clock, bgColor: 'bg-accent/10' },
             ],
         },
@@ -83,6 +93,7 @@ export function Total() {
                                             <span className="text-sm text-muted-foreground">{item.metric.formatted.unit}</span>
                                         )}
                                     </div>
+                                    {item.hint && <span className="truncate text-[11px] text-destructive">{item.hint}</span>}
                                 </div>
                             </div>
                         ))}

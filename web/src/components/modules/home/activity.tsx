@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslations } from 'use-intl';
 import dayjs from 'dayjs';
 import { useStatsDaily, type StatsDailyFormatted } from '@/api/stats';
+import { intlLocale, useSettingStore } from '@/stores/setting';
 
 // 热力图上的一天。
 interface ActivityDay {
@@ -10,10 +11,24 @@ interface ActivityDay {
     formatted: StatsDailyFormatted | null; // 当日统计, 无数据为 null。
 }
 
+// 网格共 54 列, 每列一周, 自周日起; 列宽与行高 0.875rem, 间距 0.25rem。
+const WEEKS = 54;
+
+// level 把当天请求数映射到 0-4 五档深浅, 0 为无请求。
+const level = (count: number, max: number) => (max > 0 ? Math.min(4, Math.ceil((count * 4) / max)) : 0);
+
+// cellStyle 是某一档的格子颜色, 热力图与图例共用。
+const cellStyle = (value: number) => ({
+    backgroundColor: value === 0 ? 'var(--muted)' : 'var(--primary)',
+    opacity: value === 0 ? 1 : value / 4,
+});
+
 // Activity 以一年的日历热力图展示每日请求量, 悬浮某天时显示当日统计。
+// 上方标月份, 左侧标星期, 下方是年度合计与深浅图例, 版式同 GitHub 的贡献图。
 export function Activity() {
     const { data: stats, maxRequestCount } = useStatsDaily();
     const t = useTranslations('home.activity');
+    const locale = intlLocale(useSettingStore((state) => state.locale));
     const scrollRef = useRef<HTMLDivElement>(null); // 横向滚动容器, 用于贴右和判断两端。
     // 悬浮提示的内容与位置; 关闭时先转为不可见再移除, 以走完淡出过渡。
     const [tooltip, setTooltip] = useState<ActivityDay & { x: number; y: number; visible: boolean } | null>(null);
@@ -21,19 +36,34 @@ export function Activity() {
 
     // 自本周向前推 53 周的周日起逐日铺满 54 列; 今天之后的日期为 null, 只占位不渲染格子。
     // 378 次 dayjs 运算加建表, 只应随统计数据变化重算。
-    const days = useMemo<(ActivityDay | null)[]>(() => {
-        if (!stats) return [];
-        const byDate = new Map(stats.map((stat) => [stat.date, stat]));
+    const { days, months, weekdays, yearTotal } = useMemo(() => {
+        const byDate = new Map((stats ?? []).map((stat) => [stat.date, stat]));
         const today = dayjs();
-        const start = today.subtract(today.day() + 53 * 7, 'day');
+        const start = today.subtract(today.day() + (WEEKS - 1) * 7, 'day');
+        const monthFormat = new Intl.DateTimeFormat(locale, { month: 'short' });
+        const weekdayFormat = new Intl.DateTimeFormat(locale, { weekday: 'short' });
 
-        return Array.from({ length: 54 * 7 }, (_, index) => {
+        const days: (ActivityDay | null)[] = [];
+        // 月份标在该月 1 号所在的那一列; 最后两列放不下文字, 不标。
+        const months: { column: number; label: string }[] = [];
+        let yearTotal = 0;
+        for (let index = 0; index < WEEKS * 7; index++) {
             const date = start.add(index, 'day');
-            if (date.isAfter(today, 'day')) return null;
+            if (date.isAfter(today, 'day')) {
+                days.push(null);
+                continue;
+            }
             const dateStr = date.format('YYYYMMDD');
-            return { dateStr, formatted: byDate.get(dateStr) ?? null };
-        });
-    }, [stats]);
+            const formatted = byDate.get(dateStr) ?? null;
+            days.push({ dateStr, formatted });
+            yearTotal += formatted?.request_count.raw ?? 0;
+            const column = Math.floor(index / 7);
+            if (date.date() === 1 && column < WEEKS - 2) months.push({ column, label: monthFormat.format(date.toDate()) });
+        }
+        // 与 GitHub 一样只标一、三、五, 七行都标会挤在一起。
+        const weekdays = Array.from({ length: 7 }, (_, row) => (row % 2 === 1 ? weekdayFormat.format(start.add(row, 'day').toDate()) : ''));
+        return { days: stats ? days : [], months, weekdays, yearTotal };
+    }, [stats, locale]);
 
     // 记录横向滚动是否已抵达两端, 供遮罩判断淡化哪一侧。
     const checkScroll = () => {
@@ -63,7 +93,7 @@ export function Activity() {
         <div
             className="grid gap-1"
             style={{
-                gridTemplateColumns: 'repeat(54, 0.875rem)',
+                gridTemplateColumns: `repeat(${WEEKS}, 0.875rem)`,
                 gridTemplateRows: 'repeat(7, 0.875rem)',
                 gridAutoFlow: 'column',
             }}
@@ -79,19 +109,12 @@ export function Activity() {
             {days.map((day, index) => {
                 if (!day) return <div key={`future-${index}`} />;
 
-                const level = maxRequestCount > 0
-                    ? Math.min(4, Math.ceil((day.formatted?.request_count.raw ?? 0) * 4 / maxRequestCount))
-                    : 0;
-
                 return (
                     <div
                         key={day.dateStr}
                         data-index={index}
                         className="rounded-sm transition-all cursor-pointer hover:scale-150"
-                        style={{
-                            backgroundColor: level === 0 ? 'var(--muted)' : 'var(--primary)',
-                            opacity: level === 0 ? 1 : level / 4,
-                        }}
+                        style={cellStyle(level(day.formatted?.request_count.raw ?? 0, maxRequestCount))}
                     />
                 );
             })}
@@ -108,14 +131,51 @@ export function Activity() {
 
     return (
         <div className="rounded-3xl bg-card border-border border text-card-foreground">
-            <div
-                ref={scrollRef}
-                onScroll={checkScroll}
-                onMouseLeave={() => setTooltip((prev) => prev && { ...prev, visible: false })}
-                className="overflow-x-auto p-4"
-                style={{ maskImage, WebkitMaskImage: maskImage }}
-            >
-                <div className="ml-auto w-fit">{grid}</div>
+            {/* 星期列与网格作为一个整体贴右: 宽屏下网格放得下时, 星期列紧挨网格而不是留在卡片左边。 */}
+            <div className="ml-auto flex w-fit max-w-full">
+                {/* 星期列不随网格横向滚动; 顶部留出与月份行等高的空白, 七行与网格逐行对齐。 */}
+                <div className="w-7 shrink-0 box-content pt-4 pl-4">
+                    <div className="h-5" />
+                    <div className="grid gap-1" style={{ gridTemplateRows: 'repeat(7, 0.875rem)' }}>
+                        {weekdays.map((label, row) => (
+                            <span key={row} className="whitespace-nowrap text-[10px] leading-[0.875rem] text-muted-foreground">{label}</span>
+                        ))}
+                    </div>
+                </div>
+                <div
+                    ref={scrollRef}
+                    onScroll={checkScroll}
+                    onMouseLeave={() => setTooltip((prev) => prev && { ...prev, visible: false })}
+                    className="min-w-0 flex-1 overflow-x-auto py-4 pr-4 pl-2"
+                    style={{ maskImage, WebkitMaskImage: maskImage }}
+                >
+                    <div className="ml-auto w-fit">
+                        {/* 月份行与网格同列宽, 文字从所在列起向右溢出, 不撑宽列。 */}
+                        <div className="mb-1 grid h-4 gap-x-1" style={{ gridTemplateColumns: `repeat(${WEEKS}, 0.875rem)` }}>
+                            {months.map(({ column, label }) => (
+                                <span
+                                    key={column}
+                                    className="whitespace-nowrap text-[10px] leading-4 text-muted-foreground"
+                                    style={{ gridColumnStart: column + 1, gridRowStart: 1 }}
+                                >
+                                    {label}
+                                </span>
+                            ))}
+                        </div>
+                        {grid}
+                    </div>
+                </div>
+            </div>
+
+            <div className="-mt-1 flex items-center justify-between gap-4 px-4 pb-3 text-[11px] text-muted-foreground">
+                <span>{t('summary', { count: yearTotal.toLocaleString() })}</span>
+                <div className="flex items-center gap-1">
+                    <span className="mr-1">{t('less')}</span>
+                    {[0, 1, 2, 3, 4].map((value) => (
+                        <span key={value} className="size-2.5 rounded-sm" style={cellStyle(value)} />
+                    ))}
+                    <span className="ml-1">{t('more')}</span>
+                </div>
             </div>
 
             {tooltip && createPortal(
@@ -136,6 +196,7 @@ export function Activity() {
                             <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 items-center text-muted-foreground">
                                 {([
                                     ['requestCount', tooltip.formatted.request_count],
+                                    ['failed', tooltip.formatted.request_failed],
                                     ['waitTime', tooltip.formatted.wait_time],
                                     ['totalToken', tooltip.formatted.total_token],
                                     ['totalCost', tooltip.formatted.total_cost],
@@ -147,6 +208,12 @@ export function Activity() {
                                         </span>
                                     </Fragment>
                                 ))}
+                                {tooltip.formatted.success_rate !== null && (
+                                    <>
+                                        <span>{t('successRate')}</span>
+                                        <span className="text-foreground font-medium text-right">{tooltip.formatted.success_rate.toFixed(1)}%</span>
+                                    </>
+                                )}
                             </div>
                         ) : (
                             <p className="text-muted-foreground">{t('noData')}</p>

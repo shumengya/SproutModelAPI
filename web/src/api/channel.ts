@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from './client';
-import { channelStatsQueryOptions, groupListQueryOptions, modelListQueryOptions } from './queries';
+import { channelDailyQueryOptions, channelStatsQueryOptions, groupListQueryOptions, modelListQueryOptions } from './queries';
 import { formatStatsMetrics, type StatsMetrics, type StatsMetricsFormatted } from './stats';
 
 // Protocol 是渠道支持的上游线协议位掩码，位值与后端 model.Protocol 一致，不可变更。
@@ -91,6 +91,14 @@ export type ChannelStats = StatsMetrics & {
     enabled: boolean;
     protocols: number; // 渠道全部授权的协议并集，即该渠道实际能讲的协议。
     models: ChannelModelStats[];
+    last_used_at: number; // 最近一轮上游调用结束的 Unix 秒, 0 表示从未使用。
+    today: StatsMetrics; // 今天的统计。
+};
+
+// ChannelDaily 是单个渠道某一天的统计, date 为 YYYYMMDD; 没有请求的日子后端不返回。
+export type ChannelDaily = StatsMetrics & {
+    channel_id: number;
+    date: string;
 };
 
 // ChannelModelStatsFormatted 是单个渠道模型的展示用统计。
@@ -110,6 +118,8 @@ export type ChannelStatsFormatted = {
     enabled: boolean;
     protocols: number;
     models: ChannelModelStatsFormatted[];
+    last_used_at: number;
+    today: StatsMetricsFormatted;
     formatted: StatsMetricsFormatted;
 };
 
@@ -145,11 +155,18 @@ const channelStatsFormattedQueryOptions = queryOptions({
             model_name: channelModel.model_name,
             formatted: formatStatsMetrics(channelModel),
         })),
+        last_used_at: item.last_used_at,
+        today: formatStatsMetrics(item.today),
         formatted: formatStatsMetrics(item),
     })),
     refetchInterval: 30000,
     refetchOnMount: 'always',
 });
+
+// useChannelDaily 获取单个渠道近 30 天的每日统计, 打开渠道详情的趋势视图时才请求。
+export function useChannelDaily(channelId: number, enabled: boolean) {
+    return useQuery({ ...channelDailyQueryOptions(channelId), enabled, refetchInterval: 60000 });
+}
 
 // useChannelStats 获取全部渠道及其模型的展示用统计, 也是渠道列表页的数据来源。
 export function useChannelStats(enabled = true) {

@@ -8,7 +8,8 @@ import {
     groupListQueryOptions,
     modelListQueryOptions,
     statsDailyQueryOptions,
-    statsHourlyQueryOptions,
+    statsModelsQueryOptions,
+    statsHoursQueryOptions,
     statsTotalQueryOptions,
 } from '@/api/queries';
 import { AppShell } from '@/components/app-shell';
@@ -70,7 +71,8 @@ export function AppContainer() {
                 queryClient.fetchQuery(groupListQueryOptions),
                 queryClient.fetchQuery(modelListQueryOptions),
                 queryClient.fetchQuery(statsDailyQueryOptions),
-                queryClient.fetchQuery(statsHourlyQueryOptions),
+                queryClient.fetchQuery(statsHoursQueryOptions('24h')),
+                queryClient.fetchQuery(statsModelsQueryOptions('24h')),
                 queryClient.fetchQuery(statsTotalQueryOptions),
             ];
 

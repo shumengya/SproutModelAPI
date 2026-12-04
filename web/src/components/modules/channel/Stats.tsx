@@ -22,6 +22,10 @@ import { useTranslations } from 'use-intl';
 import { type ChannelStatsFormatted, useDeleteChannel } from '@/api/channel';
 import { type StatsMetricsFormatted } from '@/api/stats';
 import { useMorphingDialog } from '@/components/ui/morphing-dialog';
+import { useNow } from '@/hooks/useNow';
+import { cn, formatLatency, formatRelativeTime, latencyTone } from '@/lib/utils';
+import { intlLocale, useSettingStore } from '@/stores/setting';
+import { ChannelTrend } from './Trend';
 
 type FormattedMetric = StatsMetricsFormatted['request_count'];
 
@@ -56,6 +60,10 @@ export function ChannelStats({ channel, onEdit }: {
     const { setIsOpen } = useMorphingDialog();
     const deleteChannel = useDeleteChannel();
     const [modelSort, setModelSort] = useState<ModelSortKey>('cost');
+    // 右列在模型排行与近 30 天趋势之间切换。
+    const [view, setView] = useState<'models' | 'trend'>('models');
+    const locale = intlLocale(useSettingStore((state) => state.locale));
+    const now = useNow(30000);
     // 隐藏渠道名称, 分享图也跟随此状态
     const [isNameHidden, setIsNameHidden] = useState(false);
     // 删除需二次确认, 确认态下换成取消与确认两个键
@@ -66,6 +74,8 @@ export function ChannelStats({ channel, onEdit }: {
     // 分享截图的源节点
     const contentRef = useRef<HTMLDivElement>(null);
     const metrics = channel.formatted;
+    // 没有成功请求时耗时只是报错有多快, 不给响应时间。
+    const latency = metrics.request_success.raw > 0 ? metrics.avg_latency : null;
 
     // 预览关闭或组件卸载时释放临时对象 URL
     useEffect(() => () => {
@@ -113,7 +123,11 @@ export function ChannelStats({ channel, onEdit }: {
         {
             icon: <Clock className="size-3.5 text-primary" />,
             label: t('avgWaitTime'),
-            value: <MetricValue metric={metrics.wait_time} />,
+            // 渠道统计的耗时是到上游首个事件为止, 即响应时间; 按 500ms / 1s / 2s 分段着色。
+            value: <span className={latencyTone(latency)}>{formatLatency(latency)}</span>,
+            sub: channel.last_used_at > 0
+                ? t('lastUsed', { time: formatRelativeTime(channel.last_used_at, now, locale) })
+                : t('never'),
         },
     ];
 
@@ -289,11 +303,22 @@ export function ChannelStats({ channel, onEdit }: {
                 <section className="flex min-h-0 flex-col gap-2">
                     {/* 与左列表头取同一下限, 两列的卡片顶边才对齐。 */}
                     <div className="flex min-h-6 items-center justify-between gap-2">
-                        <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                            {t('models')}
-                            <span className="tabular-nums">({channel.models.length})</span>
+                        <h4 className="flex items-center text-xs font-semibold uppercase tracking-wider">
+                            {([['models', <>{t('models')} <span className="tabular-nums">({channel.models.length})</span></>], ['trend', t('trend')]] as const).map(([key, label], index) => (
+                                <Fragment key={key}>
+                                    {index > 0 && <span aria-hidden="true" className="mx-1.5 text-muted-foreground/40">/</span>}
+                                    <button
+                                        type="button"
+                                        onClick={() => setView(key)}
+                                        aria-pressed={view === key}
+                                        className={cn('transition-colors', view === key ? 'text-foreground' : 'text-muted-foreground/50 hover:text-muted-foreground')}
+                                    >
+                                        {label}
+                                    </button>
+                                </Fragment>
+                            ))}
                         </h4>
-                        <div className="flex shrink-0 items-center text-xs">
+                        <div className={cn('flex shrink-0 items-center text-xs', view !== 'models' && 'invisible')}>
                             {sortOptions.map(({ key, label }, index) => (
                                 <Fragment key={key}>
                                     {index > 0 && <span aria-hidden="true" className="mx-1 text-muted-foreground/40">/</span>}
@@ -315,7 +340,9 @@ export function ChannelStats({ channel, onEdit }: {
                     {/* 宽屏下五项等分右列剩余高度, 与左列同为 grid 等分; 窄屏按内容取高。
                         行数固定为 5 而不是随模型数变化: 不足 5 个时行高仍按五等分, 两列的卡片高度才一致;
                         超出的模型不显示, 这里是排行摘要而非完整列表。 */}
-                    {modelStats.length === 0 ? (
+                    {view === 'trend' ? (
+                        <ChannelTrend channel={channel} />
+                    ) : modelStats.length === 0 ? (
                         <div className="flex items-center justify-center rounded-2xl border bg-card p-6 text-center text-xs text-muted-foreground @2xl/stats:flex-1">
                             {t('noModels')}
                         </div>

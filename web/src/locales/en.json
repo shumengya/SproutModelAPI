@@ -91,14 +91,21 @@
         "metric": {
             "cost": "Cost",
             "count": "Count",
-            "tokens": "Tokens"
+            "tokens": "Tokens",
+            "success": "Success",
+            "failed": "Failed"
         },
         "activity": {
             "requestCount": "Requests",
             "waitTime": "Time Consumed",
             "totalToken": "Tokens Used",
             "totalCost": "Total Cost",
-            "noData": "No Data"
+            "noData": "No Data",
+            "failed": "Failed",
+            "successRate": "Success Rate",
+            "less": "Less",
+            "more": "More",
+            "summary": "{count} requests in the last year"
         },
         "total": {
             "requestStats": "Request Stats",
@@ -112,25 +119,66 @@
             "inputTokens": "Input Tokens",
             "inputCost": "Input Cost",
             "outputTokens": "Output Tokens",
-            "outputCost": "Output Cost"
+            "outputCost": "Output Cost",
+            "failedHint": "{count} failed"
         },
         "chart": {
             "title": "Trend",
             "totalRequests": "Total Requests",
             "totalCost": "Total Cost",
             "totalTokens": "Total Tokens",
-            "timePeriod": "Time Period",
-            "period": {
-                "today": "Today",
-                "last7Days": "7 Days",
-                "last30Days": "30 Days"
-            }
+            "timePeriod": "Time Period"
         },
         "rank": {
             "channel": "Channel",
             "model": "Model",
             "noData": "No ranking data",
             "successRate": "Success Rate"
+        },
+        "overview": {
+            "title": "Overview",
+            "range": {
+                "24h": "Last 24 hours",
+                "7d": "Last 7 days",
+                "30d": "Last 30 days"
+            },
+            "granularity": {
+                "hour": "Hourly",
+                "day": "Daily"
+            },
+            "successRate": "Success Rate",
+            "failed": "Failures",
+            "avgLatency": "Avg Latency",
+            "avgTtft": "Avg TTFT",
+            "outputSpeed": "Output Speed",
+            "rpm": "Avg RPM",
+            "tpm": "Avg TPM",
+            "cacheRate": "Cache Hit Rate",
+            "successHint": "{count} succeeded",
+            "failedHint": "{rate}% failed",
+            "requestsHint": "{count} requests",
+            "tokensHint": "{count} tokens",
+            "cacheHint": "Read {read} / Write {write}",
+            "latencyHint": "Whole request",
+            "ttftHint": "Until first byte",
+            "speedHint": "Streaming phase"
+        },
+        "models": {
+            "title": "Model Share",
+            "noData": "No requests",
+            "other": "Other",
+            "requests": "{count} req"
+        },
+        "system": {
+            "title": "System",
+            "cpu": "CPU",
+            "memory": "Memory",
+            "heap": "Heap",
+            "goroutines": "Goroutines",
+            "gc": "GC Cycles",
+            "uptime": "Uptime",
+            "cores": "{count} cores",
+            "unsupported": "N/A"
         }
     },
     "setting": {
@@ -469,13 +517,19 @@
                 "disabled": "Channel disabled"
             },
             "noProtocol": "No granted protocol",
-            "totalToken": "Tokens"
+            "totalToken": "Tokens",
+            "lastUsed": "Last used",
+            "never": "Never used",
+            "today": "Today",
+            "todayFailed": "{count} failed",
+            "successRate": "Success rate",
+            "avgLatency": "Avg latency"
         },
         "stats": {
             "totalRequests": "Total Requests",
             "totalToken": "Total Tokens",
             "totalCost": "Total Cost",
-            "avgWaitTime": "Wait Time",
+            "avgWaitTime": "Avg Latency",
             "models": "Model",
             "noModels": "No models selected",
             "sortByCost": "Cost",
@@ -484,7 +538,16 @@
             "edit": "Edit",
             "delete": "Delete",
             "confirmDelete": "Confirm Delete",
-            "cancel": "Cancel"
+            "cancel": "Cancel",
+            "today": "Today",
+            "lastUsed": "Last used {time}",
+            "never": "Never used",
+            "trend": "Last 30 days",
+            "dailyAvg": "Daily Avg",
+            "dailyAvgCost": "Daily Avg Cost",
+            "peakDay": "Peak Day",
+            "activeDays": "{count} active days",
+            "noTrend": "No requests in the last 30 days"
         },
         "form": {
             "stepPreset": "Start",

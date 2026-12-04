@@ -1,9 +1,9 @@
 import { queryOptions } from '@tanstack/react-query';
 import type { APIKey, APIKeyStatsResponse } from './apikey';
-import type { ChannelStats } from './channel';
+import type { ChannelDaily, ChannelStats } from './channel';
 import type { Group } from './group';
 import type { LLMInfo } from './model';
-import type { StatsDailyResponse, StatsHourly, StatsTotal } from './stats';
+import type { ModelRequestCount, StatsDailyResponse, StatsHour, StatsRange, StatsSystem, StatsTotal } from './stats';
 import { apiRequest } from './client';
 
 // apiKeyDashboardStatsQueryOptions 供页面查询和启动预取共享 API Key 统计定义。
@@ -43,10 +43,28 @@ export const statsDailyQueryOptions = queryOptions({
     queryFn: () => apiRequest<StatsDailyResponse>('/api/v1/stats/daily'),
 });
 
-// statsHourlyQueryOptions 供页面查询和启动预取共享每小时统计定义。
-export const statsHourlyQueryOptions = queryOptions({
-    queryKey: ['stats', 'hourly'],
-    queryFn: () => apiRequest<StatsHourly[]>('/api/v1/stats/hourly'),
+// statsHoursQueryOptions 供页面查询和启动预取共享按区间的小时统计定义。
+export const statsHoursQueryOptions = (range: StatsRange) => queryOptions({
+    queryKey: ['stats', 'hours', range],
+    queryFn: () => apiRequest<StatsHour[]>(`/api/v1/stats/hours?range=${range}`),
+});
+
+// statsModelsQueryOptions 供首页模型占比图取区间内各模型的请求数。
+export const statsModelsQueryOptions = (range: StatsRange) => queryOptions({
+    queryKey: ['stats', 'models', range],
+    queryFn: () => apiRequest<ModelRequestCount[]>(`/api/v1/stats/models?range=${range}`),
+});
+
+// statsSystemQueryOptions 取后端进程的 CPU, 内存与协程数。
+export const statsSystemQueryOptions = queryOptions({
+    queryKey: ['stats', 'system'],
+    queryFn: () => apiRequest<StatsSystem>('/api/v1/stats/system'),
+});
+
+// channelDailyQueryOptions 取单个渠道近 30 天的每日统计, 只在打开渠道详情的趋势图时使用。
+export const channelDailyQueryOptions = (channelId: number) => queryOptions({
+    queryKey: ['channels', 'daily', channelId],
+    queryFn: () => apiRequest<ChannelDaily[]>(`/api/v1/channel/daily/${channelId}`),
 });
 
 // statsTotalQueryOptions 供页面查询和启动预取共享总计统计定义。
