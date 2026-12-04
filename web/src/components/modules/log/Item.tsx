@@ -67,6 +67,8 @@ const PROTOCOL_LABELS: Record<number, string> = {
 };
 
 // COMPACT_METRICS 是列表行展示的指标: 行要压扁才能一屏看到更多日志, 写缓存等细项留给详情弹窗。
+// MIN_SPEED_WINDOW_NS 是计算输出速度所需的最短流式输出阶段 (纳秒), 与后端统计口径一致。
+const MIN_SPEED_WINDOW_NS = 500_000_000;
 const COMPACT_METRICS = new Set(['time', 'apiKey', 'firstToken', 'duration', 'prompt', 'cached', 'cacheRate', 'completion', 'speed', 'cost']);
 
 // RouteModeBadge 标出本轮是同协议透传还是协议转换: 客户端协议与本轮上游协议相同即透传, 不同即由网关转换。
@@ -108,7 +110,12 @@ function LogMetrics({ log, now, brandColor, variant }: { log: RelayLogOverview; 
     const firstToken = log.first_token_duration > 0 ? formatMilliseconds(log.first_token_duration / 1_000_000) : '-';
     // 请求进行中使用同一份服务端快照中的字符数和流式传输时长, 结束后改用最终 Token 数。
     const outputCount = requestActive ? log.output_chars : log.usage.completion_tokens;
-    const outputSpeed = responseMs > 0 ? outputCount / (responseMs / 1000) : 0;
+    // 流式输出阶段不足 0.5 秒时不算速度: 有的上游 (如 Kiro) 憋到最后一次性吐出全部内容, 输出阶段只有几毫秒,
+    // 除出来是几十万 t/s; 这么短的窗口量到的是网络分包, 不是生成速度。
+    const speedMs = log.stream_duration > 0
+        ? (log.stream_duration >= MIN_SPEED_WINDOW_NS ? log.stream_duration / 1_000_000 : 0)
+        : log.response_duration / 1_000_000;
+    const outputSpeed = speedMs > 0 ? outputCount / (speedMs / 1000) : 0;
     const outputSpeedUnit = requestActive ? 'c/s' : 't/s';
     const metrics = [
         { key: 'time', Icon: Clock, iconClassName: 'size-3.5 shrink-0', iconStyle: { color: brandColor } as CSSProperties, value: formatTime(log.started_at), cellClassName: 'whitespace-nowrap col-span-5 md:col-span-1' },

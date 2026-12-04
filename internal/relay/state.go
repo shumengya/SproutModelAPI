@@ -311,7 +311,9 @@ func (r *RequestState) finishLocked(usage *llm.Usage) {
 		metrics.FirstTokenTime = firstToken.Milliseconds()
 		metrics.FirstTokenCount = 1
 	}
-	if r.StreamDuration > 0 && usage != nil && usage.CompletionTokens > 0 {
+	// 输出阶段太短时不计速度: 有的上游 (如 Kiro) 憋到最后一次性吐出全部内容, 输出阶段只有几毫秒,
+	// 计入后会把几百个 Token 摊到近乎零的时长上, 把整体输出速度抬到几十万 t/s。前端日志用同一阈值。
+	if r.StreamDuration >= minSpeedWindow && usage != nil && usage.CompletionTokens > 0 {
 		metrics.StreamTime = r.StreamDuration.Milliseconds()
 		metrics.StreamToken = usage.CompletionTokens
 	}
@@ -345,6 +347,9 @@ func (r *RequestState) finishLocked(usage *llm.Usage) {
 		delete(requests, oldest)
 	}
 }
+
+// minSpeedWindow 是计入输出速度统计所需的最短流式输出阶段。
+const minSpeedWindow = 500 * time.Millisecond
 
 // usageMetrics 将统一用量按模型单价转换为 Token 与费用统计; 无用量或价格时对应费用为零。
 func usageMetrics(modelName string, usage *llm.Usage) model.StatsMetrics {
