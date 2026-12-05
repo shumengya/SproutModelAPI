@@ -69,7 +69,7 @@ func APIKeyAuth() gin.HandlerFunc {
 			return
 		}
 		statsAPIKey := op.StatsAPIKeyGet(apiKeyObj.ID)
-		if apiKeyObj.MaxCost > 0 && apiKeyObj.MaxCost < statsAPIKey.StatsMetrics.OutputCost+statsAPIKey.StatsMetrics.InputCost {
+		if apiKeyObj.MaxCost > 0 && apiKeyObj.MaxCost < op.APIKeyTotalQuotaCost(statsAPIKey) {
 			resp.Error(c, http.StatusUnauthorized, "API key has reached the max cost")
 			c.Abort()
 			return

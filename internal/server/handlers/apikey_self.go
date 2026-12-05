@@ -79,7 +79,7 @@ type ownAPIKey struct {
 	Key         string   `json:"key"`       // 只露出头尾。
 	ExpireAt    int64    `json:"expire_at"` // Unix 秒, 0 表示永不过期。
 	Models      []string `json:"models"`
-	FirstUsedAt int64    `json:"first_used_at"` // 每日、每周、每月周期的起算时刻, 0 表示尚未使用。
+	FirstUsedAt int64    `json:"first_used_at"` // 首次请求的时刻, 0 表示尚未使用。
 	LastUsedAt  int64    `json:"last_used_at"`
 	Currency    string   `json:"currency"`
 	Quota       struct {
@@ -128,7 +128,7 @@ func getOwnAPIKey(c *gin.Context) {
 	out.Quota.Daily = newQuotaStatus(apiKey.DailyMaxCost, quota.DayCost, quota.DayResetAt)
 	out.Quota.Weekly = newQuotaStatus(apiKey.WeeklyMaxCost, quota.WeekCost, quota.WeekResetAt)
 	out.Quota.Monthly = newQuotaStatus(apiKey.MonthlyMaxCost, quota.MonthCost, quota.MonthResetAt)
-	out.Quota.Total = newQuotaStatus(apiKey.MaxCost, stats.InputCost+stats.OutputCost, 0)
+	out.Quota.Total = newQuotaStatus(apiKey.MaxCost, quota.TotalCost, 0)
 	out.RateLimit.Concurrency = newRateStatus(apiKey.MaxConcurrency, runtime.Inflight)
 	out.RateLimit.RPM = newRateStatus(apiKey.RPMLimit, runtime.RPM)
 	out.Usage.Today = summarize(today)

@@ -10,6 +10,7 @@ import { cn, formatLatency, formatRelativeTime } from '@/lib/utils';
 import { useTheme } from '@/provider/theme';
 import { intlLocale, useSettingStore } from '@/stores/setting';
 import { count, money, type KeyStatus } from './format';
+import { APIKeyManage } from './Manage';
 import { StatusBadge } from './status';
 
 const DAYS = 30;
@@ -125,7 +126,7 @@ export function APIKeyDetail({ apiKey, status, groupName, usage, daily }: {
                     <QuotaRow label={t('limit.dailyCost')} used={quota?.day_cost ?? 0} limit={apiKey.daily_max_cost} format={money} hint={resetHint(quota?.day_reset_at) ?? t('cycleIdle')} />
                     <QuotaRow label={t('limit.weeklyCost')} used={quota?.week_cost ?? 0} limit={apiKey.weekly_max_cost} format={money} hint={resetHint(quota?.week_reset_at) ?? t('cycleIdle')} />
                     <QuotaRow label={t('limit.monthlyCost')} used={quota?.month_cost ?? 0} limit={apiKey.monthly_max_cost} format={money} hint={resetHint(quota?.month_reset_at) ?? t('cycleIdle')} />
-                    <QuotaRow label={t('limit.totalCost')} used={total?.total_cost.raw ?? 0} limit={apiKey.max_cost} format={money} hint={t('neverReset')} />
+                    <QuotaRow label={t('limit.totalCost')} used={quota?.total_cost ?? 0} limit={apiKey.max_cost} format={money} hint={t('neverReset')} />
                 </div>
                 <h4 className="mt-1 text-xs font-semibold text-muted-foreground">{t('rateTitle')}</h4>
                 <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
@@ -162,6 +163,8 @@ export function APIKeyDetail({ apiKey, status, groupName, usage, daily }: {
                     </div>
                 ))}
             </dl>
+
+            <APIKeyManage apiKey={apiKey} />
         </div>
     );
 }

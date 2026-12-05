@@ -158,3 +158,58 @@ func TestCycleOf(t *testing.T) {
 		}
 	}
 }
+
+func TestAPIKeyResetQuota(t *testing.T) {
+	const id = 9006
+	defer statsAPIKeyCache.Del(id)
+	defer func() {
+		statsAPIKeyCacheNeedUpdateLock.Lock()
+		delete(statsAPIKeyCacheNeedUpdate, id)
+		statsAPIKeyCacheNeedUpdateLock.Unlock()
+	}()
+
+	now := time.Now()
+	first := now.Add(-50 * time.Hour)
+	stats := model.StatsAPIKey{APIKeyID: id, StatsMetrics: model.StatsMetrics{InputCost: 2}}
+	addQuotaCost(&stats, 1, first)
+	addQuotaCost(&stats, 1, now.Add(-time.Hour))
+	statsAPIKeyCache.Set(id, stats)
+
+	// 清零每日: 连带 5 小时, 每周与每月保持原锚点和已用金额。
+	if err := APIKeyResetQuota(id, QuotaScopeDaily); err != nil {
+		t.Fatal(err)
+	}
+	got := apiKeyQuotaAt(id, now)
+	if got.FiveHourCost != 0 || got.FiveHourResetAt != 0 || got.DayCost != 0 || got.DayResetAt != 0 {
+		t.Fatalf("after daily reset: %+v", got)
+	}
+	if got.WeekCost != 2 || got.MonthCost != 2 || got.TotalCost != 2 {
+		t.Fatalf("week/month/total should keep: %+v", got)
+	}
+
+	// 清零后的第一个请求重新开启每日周期, 每周仍按首次请求起算。
+	stats, _ = statsAPIKeyCache.Get(id)
+	addQuotaCost(&stats, 0.5, now)
+	statsAPIKeyCache.Set(id, stats)
+	if stats.DayCycle.Anchor != now.Unix() || stats.WeekCycle.Anchor != first.Unix() {
+		t.Fatalf("anchors: day %d week %d", stats.DayCycle.Anchor, stats.WeekCycle.Anchor)
+	}
+	if got := apiKeyQuotaAt(id, now); got.DayResetAt != now.Add(24*time.Hour).Unix() || got.WeekCost != 2.5 {
+		t.Fatalf("after next request: %+v", got)
+	}
+
+	// 全部清零: 四种周期回到未开始, 累计额度从此刻起算, 累计统计不变。
+	if err := APIKeyResetQuota(id, QuotaScopeAll); err != nil {
+		t.Fatal(err)
+	}
+	got = apiKeyQuotaAt(id, now)
+	if got != (APIKeyQuotaUsage{}) {
+		t.Fatalf("after full reset: %+v", got)
+	}
+	if stats, _ := statsAPIKeyCache.Get(id); stats.InputCost != 2 {
+		t.Fatalf("total stats changed: %v", stats.InputCost)
+	}
+	if err := APIKeyResetQuota(id, "yearly"); err == nil {
+		t.Fatal("unknown scope accepted")
+	}
+}

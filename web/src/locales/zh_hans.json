@@ -678,7 +678,7 @@
         "rateTitle": "频率限制",
         "resetAt": "{time}重置",
         "windowIdle": "窗口未开始, 下一个请求开始计时",
-        "neverReset": "不重置",
+        "neverReset": "不自动重置",
         "info": {
             "lastUsed": "最后使用",
             "expire": "过期时间",
@@ -687,7 +687,23 @@
             "ttft": "首字延迟",
             "tokens": "累计 Token"
         },
-        "cycleIdle": "首次请求后开始计周期"
+        "cycleIdle": "首次请求后开始计周期",
+        "manage": {
+            "title": "管理",
+            "resetQuota": "清零额度",
+            "resetHint": "大的档位会连带清零更小的档位, 否则清零后小档位仍是满的, 密钥照样用不了。被清零的周期从下一个请求起重新计时; \"全部\"还会清零累计额度, 用量统计与历史记录不受影响。",
+            "all": "全部",
+            "resetConfirm": "将清零 {items}额度, 并从下一个请求起重新计周期。",
+            "confirmReset": "确认清零",
+            "resetSuccess": "已清零 {items}额度",
+            "resetError": "清零失败",
+            "regenerate": "重新生成密钥",
+            "regenerateHint": "换一个新的密钥值, 名称、分组、额度与用量都保留。",
+            "regenerateConfirm": "旧密钥会立即失效, 使用它的客户端都要换成新密钥。",
+            "confirmRegenerate": "确认重新生成",
+            "regenerateSuccess": "已生成新密钥, 旧密钥已失效",
+            "regenerateError": "重新生成失败"
+        }
     },
     "docs": {
         "toc": "目录",

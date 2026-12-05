@@ -678,7 +678,7 @@
         "rateTitle": "Rate limits",
         "resetAt": "resets {time}",
         "windowIdle": "Idle; the next request starts a window",
-        "neverReset": "never resets",
+        "neverReset": "no automatic reset",
         "info": {
             "lastUsed": "Last used",
             "expire": "Expires",
@@ -687,7 +687,23 @@
             "ttft": "Avg TTFT",
             "tokens": "Total tokens"
         },
-        "cycleIdle": "Starts with the first request"
+        "cycleIdle": "Starts with the first request",
+        "manage": {
+            "title": "Manage",
+            "resetQuota": "Reset quota",
+            "resetHint": "A larger tier also resets every smaller tier; otherwise a full smaller tier would still block the key. Reset cycles restart with the next request. \"All\" also resets the total quota; usage stats and history are kept.",
+            "all": "All",
+            "resetConfirm": "Reset the {items} quota and restart the cycles with the next request.",
+            "confirmReset": "Reset",
+            "resetSuccess": "Reset the {items} quota",
+            "resetError": "Reset failed",
+            "regenerate": "Regenerate key",
+            "regenerateHint": "Issue a new key value; name, group, quotas and usage are kept.",
+            "regenerateConfirm": "The old key stops working immediately; every client using it needs the new key.",
+            "confirmRegenerate": "Regenerate",
+            "regenerateSuccess": "New key generated; the old key no longer works",
+            "regenerateError": "Regenerate failed"
+        }
     },
     "docs": {
         "toc": "Contents",

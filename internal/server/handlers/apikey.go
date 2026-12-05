@@ -42,6 +42,14 @@ func init() {
 		AddRoute(
 			router.NewRoute("/daily", http.MethodGet).
 				Handle(listAPIKeyDaily),
+		).
+		AddRoute(
+			router.NewRoute("/reset-quota", http.MethodPost).
+				Handle(resetAPIKeyQuota),
+		).
+		AddRoute(
+			router.NewRoute("/regenerate", http.MethodPost).
+				Handle(regenerateAPIKey),
 		)
 	router.NewGroupRouter("/api/v1/apikey").
 		Use(middleware.APIKeyAuth()).
@@ -99,6 +107,49 @@ func updateAPIKey(c *gin.Context) {
 		return
 	}
 	resp.Success(c, req)
+}
+
+// resetAPIKeyQuota 清零 API Key 指定档位及其以下各档的额度, 见 op.APIKeyResetQuota。
+func resetAPIKeyQuota(c *gin.Context) {
+	var req struct {
+		ID    int           `json:"id"`
+		Scope op.QuotaScope `json:"scope"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		resp.Error(c, http.StatusBadRequest, resp.ErrInvalidJSON)
+		return
+	}
+	if _, err := op.APIKeyGet(req.ID, c.Request.Context()); err != nil {
+		resp.Error(c, http.StatusNotFound, err.Error())
+		return
+	}
+	if err := op.APIKeyResetQuota(req.ID, req.Scope); err != nil {
+		resp.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	resp.Success(c, op.APIKeyQuotaOf(req.ID))
+}
+
+// regenerateAPIKey 给 API Key 换一个新的密钥值, 旧值立即失效; 名称、分组、额度与统计都保留。
+func regenerateAPIKey(c *gin.Context) {
+	var req struct {
+		ID int `json:"id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		resp.Error(c, http.StatusBadRequest, resp.ErrInvalidJSON)
+		return
+	}
+	apiKey, err := op.APIKeyGet(req.ID, c.Request.Context())
+	if err != nil {
+		resp.Error(c, http.StatusNotFound, err.Error())
+		return
+	}
+	apiKey.APIKey = auth.GenerateAPIKey()
+	if err := op.APIKeyUpdate(&apiKey, c.Request.Context()); err != nil {
+		resp.Error(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	resp.Success(c, apiKey)
 }
 
 func deleteAPIKey(c *gin.Context) {

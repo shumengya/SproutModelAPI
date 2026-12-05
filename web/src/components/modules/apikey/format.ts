@@ -19,9 +19,9 @@ export type KeyStatus = 'active' | 'disabled' | 'expired' | 'exhausted' | 'fiveH
 export function keyStatus(apiKey: APIKey, usage: APIKeyUsageFormatted | undefined, now: number): KeyStatus {
     if (!apiKey.enabled) return 'disabled';
     if (apiKey.expire_at && apiKey.expire_at * 1000 < now) return 'expired';
-    if (apiKey.max_cost && (usage?.total.total_cost.raw ?? 0) >= apiKey.max_cost) return 'exhausted';
     const quota = usage?.quota;
     if (!quota) return 'active';
+    if (apiKey.max_cost && quota.total_cost >= apiKey.max_cost) return 'exhausted';
     if (apiKey.five_hour_max_cost && quota.five_hour_cost >= apiKey.five_hour_max_cost) return 'fiveHourExhausted';
     if (apiKey.daily_max_cost && quota.day_cost >= apiKey.daily_max_cost) return 'dailyExhausted';
     if (apiKey.weekly_max_cost && quota.week_cost >= apiKey.weekly_max_cost) return 'weeklyExhausted';
@@ -46,7 +46,7 @@ export function quotaLimits(apiKey: APIKey, usage: APIKeyUsageFormatted | undefi
         apiKey.daily_max_cost ? { key: 'dailyCost', used: quota?.day_cost ?? 0, limit: apiKey.daily_max_cost, money: true, resetAt: quota?.day_reset_at } : null,
         apiKey.weekly_max_cost ? { key: 'weeklyCost', used: quota?.week_cost ?? 0, limit: apiKey.weekly_max_cost, money: true, resetAt: quota?.week_reset_at } : null,
         apiKey.monthly_max_cost ? { key: 'monthlyCost', used: quota?.month_cost ?? 0, limit: apiKey.monthly_max_cost, money: true, resetAt: quota?.month_reset_at } : null,
-        apiKey.max_cost ? { key: 'totalCost', used: usage?.total.total_cost.raw ?? 0, limit: apiKey.max_cost, money: true } : null,
+        apiKey.max_cost ? { key: 'totalCost', used: quota?.total_cost ?? 0, limit: apiKey.max_cost, money: true } : null,
         apiKey.max_concurrency ? { key: 'concurrency', used: usage?.inflight ?? 0, limit: apiKey.max_concurrency, money: false } : null,
         apiKey.rpm_limit ? { key: 'rpm', used: usage?.rpm ?? 0, limit: apiKey.rpm_limit, money: false } : null,
     ];

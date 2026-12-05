@@ -73,6 +73,7 @@ export function useAPIKeyDashboardStats() {
 }
 
 // APIKeyQuota 是各费用周期此刻的已用金额与重置时间 (Unix 秒); 周期尚未开始时重置时间为 0。
+// total_cost 是累计额度已用的金额: 上次"全部清零"之后的累计花费, 可能小于累计统计里的总费用。
 export interface APIKeyQuota {
     five_hour_cost: number;
     five_hour_reset_at: number;
@@ -81,6 +82,7 @@ export interface APIKeyQuota {
     week_cost: number;
     week_reset_at: number;
     month_cost: number;
+    total_cost: number;
     month_reset_at: number;
 }
 
@@ -218,6 +220,31 @@ export function useUpdateAPIKey() {
  * 
  * deleteAPIKey.mutate(1); // 删除 ID 为 1 的 API Key
  */
+// QuotaScope 是额度清零的档位, 大档位连同更小的档位一起清零; all 还包括累计额度。
+export type QuotaScope = 'five_hour' | 'daily' | 'weekly' | 'monthly' | 'all';
+
+// useResetAPIKeyQuota 清零 API Key 指定档位的额度, 被清零的周期从下一个请求起重新计时。
+export function useResetAPIKeyQuota() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (data: { id: number; scope: QuotaScope }) =>
+            apiRequest<APIKeyQuota>('/api/v1/apikey/reset-quota', { method: 'POST', body: data }),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['apikey', 'usage'] }),
+    });
+}
+
+// useRegenerateAPIKey 给 API Key 换一个新的密钥值, 旧值立即失效。
+export function useRegenerateAPIKey() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (id: number) =>
+            apiRequest<APIKey>('/api/v1/apikey/regenerate', { method: 'POST', body: { id } }),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: apiKeyListQueryOptions.queryKey }),
+    });
+}
+
 export function useDeleteAPIKey() {
     const queryClient = useQueryClient();
 

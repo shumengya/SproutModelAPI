@@ -678,7 +678,7 @@
         "rateTitle": "頻率限制",
         "resetAt": "{time}重置",
         "windowIdle": "視窗未開始, 下一個請求開始計時",
-        "neverReset": "不重置",
+        "neverReset": "不自動重置",
         "info": {
             "lastUsed": "最後使用",
             "expire": "過期時間",
@@ -687,7 +687,23 @@
             "ttft": "首字延遲",
             "tokens": "累計 Token"
         },
-        "cycleIdle": "首次請求後開始計週期"
+        "cycleIdle": "首次請求後開始計週期",
+        "manage": {
+            "title": "管理",
+            "resetQuota": "清零額度",
+            "resetHint": "大的檔位會連帶清零更小的檔位, 否則清零後小檔位仍是滿的, 密鑰照樣用不了。被清零的週期從下一個請求起重新計時; \"全部\"還會清零累計額度, 用量統計與歷史記錄不受影響。",
+            "all": "全部",
+            "resetConfirm": "將清零 {items}額度, 並從下一個請求起重新計週期。",
+            "confirmReset": "確認清零",
+            "resetSuccess": "已清零 {items}額度",
+            "resetError": "清零失敗",
+            "regenerate": "重新產生密鑰",
+            "regenerateHint": "換一個新的密鑰值, 名稱、分組、額度與用量都保留。",
+            "regenerateConfirm": "舊密鑰會立即失效, 使用它的用戶端都要換成新密鑰。",
+            "confirmRegenerate": "確認重新產生",
+            "regenerateSuccess": "已產生新密鑰, 舊密鑰已失效",
+            "regenerateError": "重新產生失敗"
+        }
     },
     "docs": {
         "toc": "目錄",
