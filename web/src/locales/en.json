@@ -622,7 +622,8 @@
             "modelPickerConfirm": "Add {count}",
             "modelPickerAdded": "Added {count} models",
             "icon": "Icon",
-            "iconNone": "No icon"
+            "iconNone": "No icon",
+            "detectImageCost": "Testing the image API generates {count} real image(s) and is billed"
         }
     },
     "apikey": {
@@ -779,7 +780,7 @@
         },
         "endpoints": {
             "title": "Endpoints",
-            "lead": "The client protocol does not need to match the channel protocol; the gateway converts between them.",
+            "lead": "The client protocol does not need to match the channel protocol; the gateway converts between them. Image endpoints are the exception and only use channels granted Image.",
             "head": {
                 "name": "Purpose",
                 "path": "Endpoint"
@@ -789,6 +790,8 @@
                 "OpenAI Responses",
                 "Anthropic Messages",
                 "Gemini (streaming via :streamGenerateContent)",
+                "OpenAI image generation",
+                "OpenAI image edit (JSON or multipart upload)",
                 "Model list",
                 "Key quota and usage"
             ],
@@ -801,7 +804,8 @@
             "codex": "Put this in ~/.codex/config.toml and export the key as SPROUT_API_KEY. wire_api can also be chat.",
             "openai": "Official OpenAI SDK. base_url must include /v1.",
             "gemini": "Google Gen AI SDK. base_url has no path.",
-            "curl": "Call the Anthropic Messages endpoint with curl."
+            "curl": "Call the Anthropic Messages endpoint with curl.",
+            "image": "Call the OpenAI image generation endpoint; use /v1/images/edits to edit images. A channel is only used once its Image cell passes the test in the grant table. Per-request prices are billed per generated image. Streaming (stream) is not supported yet."
         },
         "quota": {
             "title": "Key quotas",

@@ -1,9 +1,10 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
-import { PROTOCOL_LABELS, testChannelProtocol, type ProtocolTestResult } from '@/api/channel';
+import { Protocol, PROTOCOL_LABELS, testChannelProtocol, type ProtocolTestResult } from '@/api/channel';
 import { grantKey, toChannelConfig, upstreamOf, type ChannelFormState } from './state';
 
-// ALL_PROTOCOLS 是检测覆盖的全部协议位。
-export const ALL_PROTOCOLS = PROTOCOL_LABELS.map(({ bit }) => bit);
+// ALL_PROTOCOLS 是自动检测覆盖的协议位。图片接口不在其列: 测它要真实生成一张图并产生费用,
+// 只在用户点击 Image 那一格时单独测; 自动检测只改所测协议的位, 已有的 Image 授权不受影响。
+export const ALL_PROTOCOLS = PROTOCOL_LABELS.map(({ bit }) => bit).filter((bit) => bit !== Protocol.OpenAIImage);
 
 // DETECT_CONCURRENCY 是同时在途的测试请求数：太高会撞上游限流，把能通的协议误判为不通。
 const DETECT_CONCURRENCY = 4;

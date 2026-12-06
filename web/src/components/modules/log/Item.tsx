@@ -64,6 +64,7 @@ const PROTOCOL_LABELS: Record<number, string> = {
     [Protocol.OpenAIResponse]: 'Response',
     [Protocol.AnthropicMessage]: 'Message',
     [Protocol.GeminiContents]: 'Gemini',
+    [Protocol.OpenAIImage]: 'Image',
 };
 
 // COMPACT_METRICS 是列表行展示的指标: 行要压扁才能一屏看到更多日志, 写缓存等细项留给详情弹窗。

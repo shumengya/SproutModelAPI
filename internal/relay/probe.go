@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/bestruirui/octopus/internal/model"
@@ -27,6 +29,9 @@ const probeMaxTokens int64 = 32
 // 推理模型在 32 token 上限下常以 length 截断结束, 那说明输出不完整而非协议不通。
 // 请求经与转发相同的出站转换器, 渠道参数覆盖与自定义 Header 也一并应用, 测通即代表转发时同样能通。
 func TestProtocol(ctx context.Context, channel model.Channel, key, modelName string, protocol model.Protocol) ProtocolTestResult {
+	if protocol == model.ProtocolOpenAIImage {
+		return testImageProtocol(ctx, channel, key, modelName)
+	}
 	outbound, _, _, err := buildOutbound(channel, model.ChannelGrant{Protocols: protocol}, model.ChannelKey{ChannelKeyConfig: model.ChannelKeyConfig{Key: key}}, protocol)
 	if err != nil {
 		return ProtocolTestResult{Error: err.Error()}
@@ -82,4 +87,34 @@ func truncate(body []byte, limit int) string {
 		return string(body)
 	}
 	return string(body[:limit]) + "..."
+}
+
+// testImageProtocol 以最低画质真实生成一张图来测图片接口, 会产生一次生图费用, 故界面不在自动检测里跑它。
+// 有的模型不认 quality=low (如 dall-e 系列), 被以 400 拒绝且提到 quality 时去掉该参数再试一次。
+func testImageProtocol(ctx context.Context, channel model.Channel, key, modelName string) ProtocolTestResult {
+	payloads := []string{
+		`{"prompt":"a small green sprout, flat icon","n":1,"size":"1024x1024","quality":"low"}`,
+		`{"prompt":"a small green sprout, flat icon","n":1,"size":"1024x1024"}`,
+	}
+	var result ProtocolTestResult
+	for i, payload := range payloads {
+		raw := &httpclient.Request{Method: http.MethodPost, Headers: http.Header{"Content-Type": []string{"application/json"}}, Body: []byte(payload)}
+		startedAt := time.Now()
+		_, _, err := sendImage(ctx, "generations", imageBody{}, raw, channel, key, modelName, nil)
+		result = ProtocolTestResult{LatencyMs: time.Since(startedAt).Milliseconds()}
+		if err == nil {
+			result.OK, result.StatusCode = true, http.StatusOK
+			return result
+		}
+		result.Error = err.Error()
+		var failure *httpclient.Error
+		if errors.As(err, &failure) {
+			result.StatusCode = failure.StatusCode
+		}
+		if i == 0 && result.StatusCode == http.StatusBadRequest && strings.Contains(strings.ToLower(result.Error), "quality") {
+			continue
+		}
+		break
+	}
+	return result
 }

@@ -56,6 +56,7 @@ go build -o sproutmodelapi .
 | OpenAI Responses | `POST /v1/responses` | 同上 |
 | Anthropic Messages | `POST /v1/messages` | `x-api-key: <key>` |
 | Gemini | `POST /v1beta/models/{model}:generateContent`，流式为 `:streamGenerateContent` | `x-goog-api-key: <key>` 或 `?key=<key>` |
+| 图片生成 / 编辑 | `POST /v1/images/generations`、`POST /v1/images/edits`，只走授权了 Image 的渠道，按次价格按张数计 | `Authorization: Bearer <key>` |
 | 模型列表 | `GET /v1/models`、`GET /v1beta/models` | 同对应协议 |
 | 密钥额度与用量 | `GET /v1/usage`，额度用尽时仍可查询，不占并发与 RPM | 以上任一方式 |
 

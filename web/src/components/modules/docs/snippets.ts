@@ -10,13 +10,15 @@ export const ENDPOINTS: { method: 'GET' | 'POST'; paths: string[] }[] = [
     { method: 'POST', paths: ['/v1/responses'] },
     { method: 'POST', paths: ['/v1/messages'] },
     { method: 'POST', paths: ['/v1beta/models/{model}:generateContent'] },
+    { method: 'POST', paths: ['/v1/images/generations'] },
+    { method: 'POST', paths: ['/v1/images/edits'] },
     { method: 'GET', paths: ['/v1/models', '/v1beta/models'] },
     { method: 'GET', paths: ['/v1/usage'] },
 ];
 
 export const authForms = (key: string) => [`Authorization: Bearer <${key}>`, `x-api-key: <${key}>`, `x-goog-api-key: <${key}>`, `?key=<${key}>`];
 
-export type Snippet = { id: 'claude' | 'codex' | 'openai' | 'gemini' | 'curl'; label: string; blocks: { label: string; code: string }[] };
+export type Snippet = { id: 'claude' | 'codex' | 'openai' | 'gemini' | 'image' | 'curl'; label: string; blocks: { label: string; code: string }[] };
 
 export function clientSnippets({ base, key, model, hello }: Placeholders): Snippet[] {
     return [
@@ -76,6 +78,17 @@ print(resp.choices[0].message.content)`,
 client = genai.Client(api_key="<${key}>", http_options={"base_url": "${base}"})
 resp = client.models.generate_content(model="<${model}>", contents="${hello}")
 print(resp.text)`,
+            }],
+        },
+        {
+            id: 'image',
+            label: 'Images',
+            blocks: [{
+                label: 'shell',
+                code: `curl ${base}/v1/images/generations \\
+  -H "Authorization: Bearer <${key}>" \\
+  -H "content-type: application/json" \\
+  -d '{"model": "<${model}>", "prompt": "${hello}", "n": 1, "size": "1024x1024"}'`,
             }],
         },
         {

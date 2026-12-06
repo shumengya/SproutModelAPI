@@ -7,6 +7,7 @@ const PROTOCOL_COLORS: Record<number, string> = {
     [Protocol.OpenAIResponse]: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
     [Protocol.AnthropicMessage]: 'border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300',
     [Protocol.GeminiContents]: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
+    [Protocol.OpenAIImage]: 'border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300',
 };
 
 // ProtocolBadges 列出协议位掩码中包含的协议; 掩码为 0 时显示 emptyText。

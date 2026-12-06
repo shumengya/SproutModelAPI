@@ -622,7 +622,8 @@
             "modelPickerConfirm": "加入 {count} 個",
             "modelPickerAdded": "已加入 {count} 個模型",
             "icon": "圖示",
-            "iconNone": "不設圖示"
+            "iconNone": "不設圖示",
+            "detectImageCost": "測圖片介面會真實生成 {count} 張圖並產生費用"
         }
     },
     "apikey": {
@@ -779,7 +780,7 @@
         },
         "endpoints": {
             "title": "接口一覽",
-            "lead": "客戶端用哪種協議與渠道用哪種協議無關, 網關會自動轉換。",
+            "lead": "用戶端用哪種協議與渠道用哪種協議無關, 網關會自動轉換; 圖片介面除外, 只走授權了 Image 的渠道。",
             "head": {
                 "name": "用途",
                 "path": "地址"
@@ -789,6 +790,8 @@
                 "OpenAI Responses",
                 "Anthropic Messages",
                 "Gemini (流式爲 :streamGenerateContent)",
+                "OpenAI 圖片生成",
+                "OpenAI 圖片編輯 (JSON 或 multipart 上傳)",
                 "模型列表",
                 "密鑰額度與用量"
             ],
@@ -801,7 +804,8 @@
             "codex": "寫入 ~/.codex/config.toml, 再把密鑰放進環境變量 SPROUT_API_KEY。wire_api 也可以填 chat。",
             "openai": "OpenAI 官方 SDK, base_url 要帶 /v1。",
             "gemini": "Google Gen AI SDK, base_url 不帶路徑。",
-            "curl": "直接用 curl 調 Anthropic Messages 接口。"
+            "curl": "直接用 curl 調 Anthropic Messages 接口。",
+            "image": "調用 OpenAI 圖片生成接口, 改圖用 /v1/images/edits。渠道要在授權表裏測通 Image 一格纔會被選中; 按次價格按生成的張數計費。暫不支持 stream 流式生圖。"
         },
         "quota": {
             "title": "密鑰額度",

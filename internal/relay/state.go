@@ -224,6 +224,14 @@ func (r *RequestState) finishStream() {
 	}
 }
 
+// setBilledUnits 记下按次计费的件数, 图片接口在成功后按生成的张数调用。
+func (r *RequestState) setBilledUnits(units int64) {
+	mu.Lock()
+	defer mu.Unlock()
+
+	r.billedUnits = units
+}
+
 // markSucceeded 以成功终态定稿请求。
 func (r *RequestState) markSucceeded(responseBody string, usage *llm.Usage) {
 	mu.Lock()

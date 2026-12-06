@@ -22,7 +22,7 @@ var (
 )
 
 // 已定义的全部协议位, 用于校验提交的协议掩码。
-const definedProtocols = model.ProtocolOpenAIChatCompletion | model.ProtocolOpenAIResponse | model.ProtocolAnthropicMessage | model.ProtocolGeminiContents
+const definedProtocols = model.ProtocolsLLM | model.ProtocolOpenAIImage
 
 // ChannelDetailGet 返回指定渠道的完整配置, 供编辑表单读取。
 func ChannelDetailGet(id int) (model.ChannelDetail, error) {
@@ -186,6 +186,14 @@ func NormalizeChannelConfig(config model.ChannelConfig) (model.ChannelConfig, er
 	config.GeminiPath = strings.TrimRight(config.GeminiPath, "/")
 	if config.GeminiPath == "" {
 		config.GeminiPath = "/v1beta"
+	}
+	if config.OpenAIImagePath, err = normalizedPath(config.OpenAIImagePath, "/v1/images"); err != nil {
+		return config, err
+	}
+	// 其后拼 /generations 或 /edits, 尾部斜杠会拼出双斜杠。
+	config.OpenAIImagePath = strings.TrimRight(config.OpenAIImagePath, "/")
+	if config.OpenAIImagePath == "" {
+		config.OpenAIImagePath = "/v1/images"
 	}
 	if config.CustomHeader == nil {
 		config.CustomHeader = []model.CustomHeader{}

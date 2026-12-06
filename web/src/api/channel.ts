@@ -10,6 +10,7 @@ export const Protocol = {
     OpenAIResponse: 1 << 2,
     AnthropicMessage: 1 << 3,
     GeminiContents: 1 << 4,
+    OpenAIImage: 1 << 5, // OpenAI 图片接口, 只在同协议间透传, 不与对话协议互转。
 } as const;
 
 // PROTOCOL_LABELS 是各协议位的界面短名, 渠道卡片、授权矩阵、分组与日志共用同一套词。
@@ -18,6 +19,7 @@ export const PROTOCOL_LABELS: { bit: number; label: string }[] = [
     { bit: Protocol.OpenAIResponse, label: 'Response' },
     { bit: Protocol.AnthropicMessage, label: 'Message' },
     { bit: Protocol.GeminiContents, label: 'Gemini' },
+    { bit: Protocol.OpenAIImage, label: 'Image' },
 ];
 
 // Dialect 是上游在标准协议之上的方言，决定出站转换器的厂商特化配置。
@@ -62,6 +64,7 @@ export type ChannelDetail = {
     openai_response_path: string;
     anthropic_message_path: string;
     gemini_path: string; // Gemini 版本前缀，如 /v1beta；后端在其后拼 /models/{model}:generateContent。
+    openai_image_path: string; // OpenAI 图片接口前缀，如 /v1/images；后端在其后拼 /generations 或 /edits。
     keys: ChannelKey[];
     models: string[]; // 对外模型名称，客户端按它请求。
     model_upstreams: Record<string, string>; // 对外名称 -> 实际请求的上游模型名，只含两者不同的模型。

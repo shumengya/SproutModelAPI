@@ -56,6 +56,7 @@ When several channels in a group serve the requested model, they are used in the
 | OpenAI Responses | `POST /v1/responses` | same as above |
 | Anthropic Messages | `POST /v1/messages` | `x-api-key: <key>` |
 | Gemini | `POST /v1beta/models/{model}:generateContent`, streaming via `:streamGenerateContent` | `x-goog-api-key: <key>` or `?key=<key>` |
+| Image generation / edit | `POST /v1/images/generations`, `POST /v1/images/edits`; routed only to channels granted Image, per-request prices billed per image | `Authorization: Bearer <key>` |
 | Model list | `GET /v1/models`, `GET /v1beta/models` | per protocol |
 | Key quota and usage | `GET /v1/usage`; still answers when a quota is used up, and does not count toward concurrency or RPM | any of the above |
 

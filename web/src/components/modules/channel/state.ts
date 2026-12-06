@@ -12,6 +12,7 @@ export type ChannelFormState = {
     openai_response_path: string;
     anthropic_message_path: string;
     gemini_path: string;
+    openai_image_path: string;
     keys: { name: string; key: string; enabled: boolean }[];
     models: string[];
     upstreams: Record<string, string>; // 对外名称 -> 上游模型名, 只含两者不同的模型。
@@ -43,6 +44,7 @@ export const emptyFormState: ChannelFormState = {
     openai_response_path: '/v1/responses',
     anthropic_message_path: '/v1/messages',
     gemini_path: '/v1beta',
+    openai_image_path: '/v1/images',
     keys: [],
     models: [],
     upstreams: {},
@@ -66,6 +68,7 @@ export function fromChannel(channel: ChannelDetail): ChannelFormState {
         openai_response_path: channel.openai_response_path,
         anthropic_message_path: channel.anthropic_message_path,
         gemini_path: channel.gemini_path,
+        openai_image_path: channel.openai_image_path,
         keys: channel.keys.map(({ name, key, enabled }) => ({ name, key, enabled })),
         models: [...channel.models],
         upstreams: { ...channel.model_upstreams },
@@ -90,6 +93,7 @@ export function toChannelConfig(state: ChannelFormState) {
         openai_response_path: state.openai_response_path.trim(),
         anthropic_message_path: state.anthropic_message_path.trim(),
         gemini_path: state.gemini_path.trim(),
+        openai_image_path: state.openai_image_path.trim(),
         proxy: state.proxy,
         custom_header: state.custom_header.filter((h) => h.header_key.trim() && h.header_value !== ''),
         channel_proxy: state.channel_proxy.trim(),

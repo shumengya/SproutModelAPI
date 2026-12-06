@@ -2,7 +2,7 @@ import { useState, type Dispatch, type SetStateAction } from 'react';
 import { AlertTriangle, ArrowRight, Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, CopyPlus, Eraser, Loader2, Minus, Pencil, Plus, RefreshCw, Trash2, X, Zap, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'use-intl';
-import { PROTOCOL_LABELS } from '@/api/channel';
+import { Protocol, PROTOCOL_LABELS } from '@/api/channel';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -108,6 +108,9 @@ function GrantCells({ state, detection, models, keyNames, remove, icon: Icon, ti
                 <TooltipContent side="top" sideOffset={6} className="max-w-80 whitespace-pre-wrap break-all">
                     {tipText}
                     {view !== 'pending' && total > 0 && <span className="block mt-1 opacity-70">{t('detectRetest')}</span>}
+                    {bit === Protocol.OpenAIImage && view !== 'pending' && total > 0 && (
+                        <span className="block mt-1 opacity-70">{t('detectImageCost', { count: total })}</span>
+                    )}
                 </TooltipContent>
             </Tooltip>
         );
@@ -281,7 +284,7 @@ export function FormGrants({ state, setState, detection, probe }: {
                         {allExpanded ? <ChevronsDownUp className="size-3.5" /> : <ChevronsUpDown className="size-3.5" />}
                     </IconButton>
                     <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">
-                        {detection.pending > 0 ? t('detectProgress', { count: detection.pending }) : 'chat / response / message / gemini'}
+                        {detection.pending > 0 ? t('detectProgress', { count: detection.pending }) : PROTOCOL_LABELS.map(({ label }) => label.toLowerCase()).join(' / ')}
                     </span>
                     {/* 表头覆盖全部模型全部凭据, 点格即整列重测, 删除即清空全部模型及其授权。 */}
                     <GrantCells

@@ -81,37 +81,13 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			return
 		}
 
-		// 在 API Key 所属分组的渠道里找提供该模型的授权; 分组里根本没有该模型时立即拒绝, 等待也不会出现。
-		// 分组主键随请求状态一并登记, 界面由此可直接定位本请求的候选与路由状态。
-		group, err := op.GroupOfAPIKey(c.GetInt("api_key_group_id"))
+		group, resolved, requestedModel, err := resolveModel(c, metadata.Model, model.ProtocolsLLM)
 		if err != nil {
 			rejectRequest(c, inbound, err)
 			return
 		}
-		// 精确名称找不到时按规整后的写法再找一次 (claude-sonnet-5.5 对 claude-sonnet-5-5, glm-5-3 对 glm-5.3),
-		// 只认唯一命中; 之后选路, 统计与日志一律用命中的对外名称, 原写法另记一份供日志展示。
-		requestedModel := ""
-		if len(op.GroupRouteCandidates(group, metadata.Model)) == 0 {
-			resolved, ambiguous := op.GroupResolveModel(group, metadata.Model)
-			if resolved == "" {
-				message := "model not found in group " + group.Name
-				if len(ambiguous) > 0 {
-					message = fmt.Sprintf("model %q is ambiguous in group %s, use one of: %s", metadata.Model, group.Name, strings.Join(ambiguous, ", "))
-				}
-				rejectRequest(c, inbound, errors.New(message))
-				return
-			}
-			requestedModel, metadata.Model = metadata.Model, resolved
-		}
+		metadata.Model = resolved
 		groupID := group.ID
-
-		// API Key 限定了模型范围时只放行范围内的模型, 为空表示不限制; 白名单里写的是对外名称, 故在名称解析之后检查。
-		if allowed, ok := c.Get("supported_models"); ok {
-			if names, _ := allowed.([]string); len(names) > 0 && !slices.Contains(names, metadata.Model) {
-				rejectRequest(c, inbound, errors.New("model not supported by this api key"))
-				return
-			}
-		}
 
 		// 登记进程内请求状态, 返回的记录是后续全部状态写入和前端可视化推送的入口。
 		// 入站转换器统一解析各协议的思考等级; 解析失败仍由原有转发流程处理请求。
@@ -141,8 +117,9 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			}
 
 			// 按渠道优先级选择未禁用且不在冷却中的候选; 没有目标时等待, 期间渠道恢复, 补齐授权或冷却到期即可让请求继续。
+			// 只授权了图片接口的渠道讲不了对话协议, 也无从转换, 不参与选路。
 			candidates := slices.DeleteFunc(op.GroupRouteCandidates(group, metadata.Model), func(candidate model.GroupRouteCandidate) bool {
-				return !candidate.Available
+				return !candidate.Available || candidate.Protocols&model.ProtocolsLLM == 0
 			})
 			target := pickRoute(group, metadata.Model, candidates)
 			if target.GrantID == 0 {
@@ -419,6 +396,41 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 			return
 		}
 	}
+}
+
+// resolveModel 在 API Key 所属分组里定位请求的模型, 返回分组、命中的对外名称与客户端原写法 (仅近似匹配时非空)。
+// 精确名称找不到时按规整后的写法再找一次 (claude-sonnet-5.5 对 claude-sonnet-5-5, glm-5-3 对 glm-5.3), 只认唯一命中;
+// 之后选路, 统计与日志一律用命中的对外名称。分组里根本没有该模型, 或没有任何授权以 protocols 里的协议提供它时立即拒绝:
+// 等待也不会出现, 后者多半是把图片模型发到了对话接口, 或反过来。
+// API Key 限定了模型范围时只放行范围内的模型, 为空表示不限制; 白名单里写的是对外名称, 故在名称解析之后检查。
+func resolveModel(c *gin.Context, name string, protocols model.Protocol) (model.Group, string, string, error) {
+	group, err := op.GroupOfAPIKey(c.GetInt("api_key_group_id"))
+	if err != nil {
+		return model.Group{}, "", "", err
+	}
+	requested := ""
+	if len(op.GroupRouteCandidates(group, name)) == 0 {
+		resolved, ambiguous := op.GroupResolveModel(group, name)
+		if resolved == "" {
+			message := "model not found in group " + group.Name
+			if len(ambiguous) > 0 {
+				message = fmt.Sprintf("model %q is ambiguous in group %s, use one of: %s", name, group.Name, strings.Join(ambiguous, ", "))
+			}
+			return model.Group{}, "", "", errors.New(message)
+		}
+		requested, name = name, resolved
+	}
+	if !slices.ContainsFunc(op.GroupRouteCandidates(group, name), func(candidate model.GroupRouteCandidate) bool {
+		return candidate.Protocols&protocols != 0
+	}) {
+		return model.Group{}, "", "", fmt.Errorf("model %q in group %s is not available on this endpoint: no channel grants it a matching protocol", name, group.Name)
+	}
+	if allowed, ok := c.Get("supported_models"); ok {
+		if names, _ := allowed.([]string); len(names) > 0 && !slices.Contains(names, name) {
+			return model.Group{}, "", "", errors.New("model not supported by this api key")
+		}
+	}
+	return group, name, requested, nil
 }
 
 // rejectRequest 以客户端协议的错误格式返回请求级失败, 用于尚未登记状态因而无需定稿的请求。

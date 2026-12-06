@@ -23,11 +23,12 @@
 
 ## 核心模型（改路由、分组、价格前先看）
 
-- **渠道**：凭据 × 模型 = 授权（`channel_grants`），每条授权带协议位掩码。协议位 `1<<1` Chat、`1<<2` Responses、`1<<3` Anthropic、`1<<4` Gemini，已落库，**不可改值**。
+- **渠道**：凭据 × 模型 = 授权（`channel_grants`），每条授权带协议位掩码。协议位 `1<<1` Chat、`1<<2` Responses、`1<<3` Anthropic、`1<<4` Gemini、`1<<5` Image（OpenAI 图片接口），已落库，**不可改值**。
 - **授权协议由实测写入**（`/api/v1/channel/test-protocol` 发一次 32 Token 的真实请求）。不要回退到"按 `/models` 推断"或默认勾 Responses：勾错会把请求透传到上游不存在的端点。
 - **分组**：分组 → 渠道（`group_items.models` 为空表示整渠道，否则只放列出的对外模型）。API Key 绑一个分组，`group_id = 0` 表示 `default`。`default` 不能删除或改名；新建渠道会自动追加进 `default`。
 - **选路**：`op.GroupRouteCandidates` 按渠道优先级、同渠道内按凭据名排出候选，`relay/route.go` 按 (分组, 模型) 记冷却、探测与亲和。
 - **透传与转换**：客户端协议在授权协议里就透传，否则按 Anthropic > Responses > Chat > Gemini 选一个转换。
+- **图片接口**：`/v1/images/generations`、`/v1/images/edits` 只走带 Image 位的授权并原样透传（`relay/image.go`），不与对话协议互转；只有 Image 位的授权也不参与对话选路。测 Image 会真实生成一张图，所以自动检测不跑它，只在授权表里点那一格时单独测。按次价格按生成的张数计。
 - **模型名**：`channel_models.name` 是对外名称，`upstream` 是上游名（空表示相同）。选路、`/v1/models`、Key 白名单、价格一律按对外名；发往上游一律用 `UpstreamName()`。跨协议时在 `conversionMiddleware.OnInboundLlmRequest` 里换名，因为各入站转换器取模型的位置不同（Gemini 在 URL 路径上）。
 - **名字容错**：`internal/utils/modelname.Canonical` 让价格匹配和路由共用同一套规整规则：两侧都是 1~2 位数字时 `. - _` 等价，大小写不计，日期与 `235b` 这类保持原样。路由只认**唯一**近似命中，多个命中直接报错，不替客户端猜。
 

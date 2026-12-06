@@ -82,7 +82,7 @@ func testProtocol(c *gin.Context) {
 		return
 	}
 	switch request.Protocol {
-	case model.ProtocolOpenAIChatCompletion, model.ProtocolOpenAIResponse, model.ProtocolAnthropicMessage, model.ProtocolGeminiContents:
+	case model.ProtocolOpenAIChatCompletion, model.ProtocolOpenAIResponse, model.ProtocolAnthropicMessage, model.ProtocolGeminiContents, model.ProtocolOpenAIImage:
 	default:
 		resp.Error(c, http.StatusBadRequest, "protocol must be a single defined bit")
 		return
@@ -96,13 +96,20 @@ func testProtocol(c *gin.Context) {
 		resp.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), protocolTestTimeout)
+	timeout := protocolTestTimeout
+	if request.Protocol == model.ProtocolOpenAIImage {
+		timeout = imageTestTimeout
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
 	defer cancel()
 	resp.Success(c, relay.TestProtocol(ctx, model.Channel{ChannelConfig: config}, strings.TrimSpace(request.Key), strings.TrimSpace(request.Model), request.Protocol))
 }
 
 // protocolTestTimeout 是单次协议测试的上限; 推理模型首字较慢, 但测试只要 32 个 Token, 超过半分钟按不通处理。
 const protocolTestTimeout = 30 * time.Second
+
+// imageTestTimeout 是图片接口测试的上限: 测试要真实生成一张图, 常需几十秒。
+const imageTestTimeout = 150 * time.Second
 
 // getChannelDetail 返回单个渠道的完整配置, 供编辑表单打开时读取。
 // 与列表分开: 整份配置带着路径, 代理与凭据明文, 只有正在编辑的那一个渠道用得上。

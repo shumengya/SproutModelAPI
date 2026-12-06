@@ -9,7 +9,11 @@ const (
 	ProtocolOpenAIResponse       Protocol = 1 << 2 // OpenAI Responses 协议。
 	ProtocolAnthropicMessage     Protocol = 1 << 3 // Anthropic Messages 协议。
 	ProtocolGeminiContents       Protocol = 1 << 4 // Google Gemini generateContent 协议。
+	ProtocolOpenAIImage          Protocol = 1 << 5 // OpenAI 图片接口 (images/generations 与 images/edits)。
 )
+
+// ProtocolsLLM 是对话类协议: 它们之间可以互相转换, 图片接口不在其列, 只在同协议间透传。
+const ProtocolsLLM = ProtocolOpenAIChatCompletion | ProtocolOpenAIResponse | ProtocolAnthropicMessage | ProtocolGeminiContents
 
 // 上游在标准协议之上的方言。
 // 同一协议下不同服务商仍可能有请求体或响应体上的差异, 例如思考内容放 reasoning_content 还是 reasoning,
@@ -35,6 +39,7 @@ type ChannelConfig struct {
 	OpenAIResponsePath       string         `json:"openai_response_path" gorm:"column:openai_response_path;default:/v1/responses"`                      // OpenAI Responses 请求路径; 留空由后端填默认路径。
 	AnthropicMessagePath     string         `json:"anthropic_message_path" gorm:"column:anthropic_message_path;default:/v1/messages"`                   // Anthropic Messages 请求路径; 留空由后端填默认路径。
 	GeminiPath               string         `json:"gemini_path" gorm:"column:gemini_path;default:/v1beta"`                                              // Gemini 版本前缀; 模型名与动作拼在其后, 即 {gemini_path}/models/{model}:generateContent, 故此处不能写到 models 一级。
+	OpenAIImagePath          string         `json:"openai_image_path" gorm:"column:openai_image_path;default:/v1/images"`                               // OpenAI 图片接口前缀; 其后拼 /generations 或 /edits。
 	Proxy                    bool           `json:"proxy" gorm:"default:false"`                                                                         // 是否使用代理。
 	ChannelProxy             string         `json:"channel_proxy"`                                                                                      // 渠道专用代理地址; 留空表示不用渠道专用代理。
 	CustomHeader             []CustomHeader `json:"custom_header" gorm:"serializer:json"`                                                               // 追加到上游请求的 Header。

@@ -38,6 +38,7 @@ const PATH_FIELDS = [
     ['openai_response_path', 'OpenAI Responses', Protocol.OpenAIResponse],
     ['anthropic_message_path', 'Anthropic', Protocol.AnthropicMessage],
     ['gemini_path', 'Gemini', Protocol.GeminiContents],
+    ['openai_image_path', 'OpenAI Images', Protocol.OpenAIImage],
 ] as const;
 
 // ProtocolTestButton 在连接页对一个协议检测全部模型 × 凭据, 并汇总通过数; 结果同样写回模型页的授权。
@@ -131,7 +132,7 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
     // 后端会拒的四项在此先挡: 名称与地址非空, 路径以 / 开头, 至少一份填了 Key 的凭据, 至少一个模型。
     const canSubmit = state.name.trim() !== ''
         && state.base_url.trim() !== ''
-        && [state.openai_chat_completion_path, state.openai_response_path, state.anthropic_message_path, state.gemini_path]
+        && [state.openai_chat_completion_path, state.openai_response_path, state.anthropic_message_path, state.gemini_path, state.openai_image_path]
             .every((path) => path === '' || path.startsWith('/'))
         && state.keys.length > 0
         && state.keys.every((k) => k.key.trim() !== '')
@@ -266,7 +267,8 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
                                 <div key={field} className="space-y-2">
                                     <div className="flex items-center justify-between gap-2">
                                         <Label htmlFor={`${idPrefix}-${field}`}>{label}</Label>
-                                        <ProtocolTestButton state={state} detection={detection} bit={bit} />
+                                        {/* 整列测图片接口会给每个模型 × 凭据各生成一张图并计费, 只在授权表里逐格测。 */}
+                                        {bit !== Protocol.OpenAIImage && <ProtocolTestButton state={state} detection={detection} bit={bit} />}
                                     </div>
                                     <Input
                                         id={`${idPrefix}-${field}`}
