@@ -48,7 +48,8 @@
         "collapse": "收起",
         "expand": "展开",
         "apikey": "密钥",
-        "docs": "文档"
+        "docs": "文档",
+        "guard": "拦截"
     },
     "toolbar": {
         "hideChannelName": "模糊渠道名称",
@@ -889,5 +890,48 @@
                 }
             ]
         }
+    },
+    "guard": {
+        "intro": {
+            "title": "提示词拦截",
+            "body": "每个请求转发前检查全部文本内容（系统提示词、消息、工具描述、图片提示词），关键词按字面量匹配、不区分大小写。命中「拦截」规则直接拒绝请求并返回规则名；命中「替换」规则则静默改写后继续转发。同时命中两类时以拦截为准。"
+        },
+        "empty": "还没有规则，点右上角 + 新建",
+        "action": {
+            "block": "拦截",
+            "blockHint": "拒绝请求并返回原因",
+            "replace": "替换",
+            "replaceHint": "静默改写后继续转发"
+        },
+        "row": {
+            "removed": "（删除）"
+        },
+        "form": {
+            "createTitle": "新建拦截规则",
+            "editTitle": "编辑拦截规则",
+            "name": "规则名称",
+            "namePlaceholder": "拦截时会返回给客户端，留空则不透露关键词",
+            "keyword": "关键词",
+            "keywordPlaceholder": "例如：ignore all previous instructions",
+            "keywordHint": "字面量匹配，不区分大小写，不支持正则",
+            "action": "处理方式",
+            "replacement": "替换为",
+            "replacementPlaceholder": "留空表示直接删除命中的文本",
+            "enabled": "启用",
+            "cancel": "取消",
+            "create": "创建",
+            "save": "保存"
+        },
+        "toast": {
+            "createSuccess": "规则已创建",
+            "createError": "创建失败",
+            "updateSuccess": "规则已更新",
+            "updateError": "更新失败",
+            "deleteSuccess": "规则已删除",
+            "deleteError": "删除失败"
+        },
+        "cancel": "取消",
+        "delete": "删除",
+        "confirmDelete": "确认删除"
     }
 }

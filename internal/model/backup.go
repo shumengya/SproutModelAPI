@@ -17,6 +17,7 @@ type DBDump struct {
 	LLMInfos      []LLMInfo      `json:"llm_infos,omitempty"`      // 模型价格数据。
 	APIKeys       []APIKey       `json:"api_keys,omitempty"`       // API Key 数据。
 	Settings      []Setting      `json:"settings,omitempty"`       // 系统设置数据。
+	PromptRules   []PromptRule   `json:"prompt_rules,omitempty"`   // 提示词拦截规则数据。
 
 	StatsTotal  []StatsTotal  `json:"stats_total,omitempty"`
 	StatsDaily  []StatsDaily  `json:"stats_daily,omitempty"`

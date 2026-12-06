@@ -7,6 +7,7 @@ export const pageImports = {
     group: () => import('@/components/modules/group'),
     model: () => import('@/components/modules/model'),
     apikey: () => import('@/components/modules/apikey'),
+    guard: () => import('@/components/modules/guard'),
     log: () => import('@/components/modules/log'),
     docs: () => import('@/components/modules/docs'),
     setting: () => import('@/components/modules/setting'),

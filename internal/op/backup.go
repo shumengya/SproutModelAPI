@@ -55,6 +55,9 @@ func DBExportAll(ctx context.Context) (*model.DBDump, error) {
 	if err := conn.Find(&d.Settings).Error; err != nil {
 		return nil, fmt.Errorf("export settings: %w", err)
 	}
+	if err := conn.Find(&d.PromptRules).Error; err != nil {
+		return nil, fmt.Errorf("export prompt_rules: %w", err)
+	}
 
 	if err := conn.Find(&d.StatsTotal).Error; err != nil {
 		return nil, fmt.Errorf("export stats_total: %w", err)
@@ -153,6 +156,11 @@ func DBImportIncremental(ctx context.Context, dump *model.DBDump) (*model.DBImpo
 			return fmt.Errorf("import settings: %w", err)
 		} else {
 			res.RowsAffected["settings"] = n
+		}
+		if n, err := createDoNothing(tx, dump.PromptRules); err != nil {
+			return fmt.Errorf("import prompt_rules: %w", err)
+		} else {
+			res.RowsAffected["prompt_rules"] = n
 		}
 
 		if n, err := createUpsertAll(tx, dump.StatsTotal, []clause.Column{{Name: "id"}}); err != nil {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/bestruirui/octopus/internal/model"
 	"github.com/bestruirui/octopus/internal/op"
+	"github.com/bestruirui/octopus/internal/promptguard"
 	"github.com/gin-contrib/sse"
 	"github.com/gin-gonic/gin"
 	"github.com/looplj/axonhub/llm"
@@ -89,6 +90,14 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 		metadata.Model = resolved
 		groupID := group.ID
 
+		// 提示词拦截: 命中拦截规则整条拒绝, 命中替换规则改写请求体后照常转发。
+		// 判断先于登记请求, 落盘与推给界面的请求体因此是替换后的正文, 与实际发给上游的一致。
+		guardedBody, guardHit := promptguard.Apply(raw.Body, op.PromptGuardRules())
+		blocked := guardHit != nil && guardHit.Action == model.PromptRuleBlock
+		if !blocked {
+			raw.Body = guardedBody
+		}
+
 		// 登记进程内请求状态, 返回的记录是后续全部状态写入和前端可视化推送的入口。
 		// 入站转换器统一解析各协议的思考等级; 解析失败仍由原有转发流程处理请求。
 		reasoningEffort := ""
@@ -98,6 +107,14 @@ func Forward(format llm.APIFormat) gin.HandlerFunc {
 		request := newRequestState(c.Request.Context(), metadata.Model, requestedModel, reasoningEffort, group.ID, requestProtocol, string(raw.Body), c.GetInt("api_key_id"))
 		request.trace.setClientRequest(raw)
 		ctx := request.requestCtx
+
+		// 命中拦截规则的请求仍登记为一条失败记录, 管理页据此能看到是谁在试探, 随后按客户端协议返回原因。
+		if blocked {
+			rejectErr := guardHit.Error()
+			request.markFailed(rejectErr, "", nil)
+			rejectRequest(c, inbound, rejectErr)
+			return
+		}
 		failedGrantID := 0 // 当前累计连续失败次数的授权 ID。
 		failures := 0      // 该授权包含首次请求的连续失败次数。
 

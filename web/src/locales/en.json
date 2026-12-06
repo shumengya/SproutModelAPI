@@ -48,7 +48,8 @@
         "collapse": "Collapse",
         "expand": "Expand",
         "apikey": "API Keys",
-        "docs": "Docs"
+        "docs": "Docs",
+        "guard": "Guard"
     },
     "toolbar": {
         "hideChannelName": "Blur channel names",
@@ -889,5 +890,48 @@
                 }
             ]
         }
+    },
+    "guard": {
+        "intro": {
+            "title": "Prompt guard",
+            "body": "Before forwarding, every request is scanned across all text (system prompt, messages, tool descriptions, image prompts). Keywords match literally and case-insensitively. A Block rule rejects the request and returns the rule name; a Replace rule silently rewrites the text and the request continues. Block wins when both match."
+        },
+        "empty": "No rules yet. Click + at the top right to create one.",
+        "action": {
+            "block": "Block",
+            "blockHint": "Reject with a reason",
+            "replace": "Replace",
+            "replaceHint": "Rewrite silently and continue"
+        },
+        "row": {
+            "removed": "(removed)"
+        },
+        "form": {
+            "createTitle": "New guard rule",
+            "editTitle": "Edit guard rule",
+            "name": "Rule name",
+            "namePlaceholder": "Returned to the client when blocking; leave empty to hide the keyword",
+            "keyword": "Keyword",
+            "keywordPlaceholder": "e.g. ignore all previous instructions",
+            "keywordHint": "Literal, case-insensitive match; regex is not supported",
+            "action": "Action",
+            "replacement": "Replace with",
+            "replacementPlaceholder": "Leave empty to delete the matched text",
+            "enabled": "Enabled",
+            "cancel": "Cancel",
+            "create": "Create",
+            "save": "Save"
+        },
+        "toast": {
+            "createSuccess": "Rule created",
+            "createError": "Failed to create rule",
+            "updateSuccess": "Rule updated",
+            "updateError": "Failed to update rule",
+            "deleteSuccess": "Rule deleted",
+            "deleteError": "Failed to delete rule"
+        },
+        "cancel": "Cancel",
+        "delete": "Delete",
+        "confirmDelete": "Delete"
     }
 }

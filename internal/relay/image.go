@@ -12,6 +12,7 @@ import (
 
 	"github.com/bestruirui/octopus/internal/model"
 	"github.com/bestruirui/octopus/internal/op"
+	"github.com/bestruirui/octopus/internal/promptguard"
 	"github.com/gin-gonic/gin"
 	"github.com/looplj/axonhub/llm/httpclient"
 	"github.com/looplj/axonhub/llm/transformer/openai"
@@ -50,11 +51,25 @@ func ForwardImage(action string) gin.HandlerFunc {
 		}
 		groupID := group.ID
 
+		// 提示词拦截: 图片提示词同样要检查。multipart (编辑接口上传图片) 只能按原文拦截, 不能替换, 否则会改坏分段正文。
+		guardedBody, guardHit := promptguard.Apply(raw.Body, op.PromptGuardRules())
+		blocked := guardHit != nil && guardHit.Action == model.PromptRuleBlock
+		if !blocked {
+			raw.Body = guardedBody
+		}
 		request := newRequestState(c.Request.Context(), modelName, requestedModel, "", group.ID, model.ProtocolOpenAIImage, parsed.summary, c.GetInt("api_key_id"))
 		traced := *raw
 		traced.Body = []byte(parsed.summary)
 		request.trace.setClientRequest(&traced)
 		ctx := request.requestCtx
+
+		// 命中拦截规则的请求仍登记为一条失败记录, 随后按 OpenAI 图片接口的错误格式返回原因。
+		if blocked {
+			rejectErr := guardHit.Error()
+			request.markFailed(rejectErr, "", nil)
+			rejectRequest(c, errorFormat, rejectErr)
+			return
+		}
 		failedGrantID, failures := 0, 0 // 当前累计连续失败次数的授权 ID, 及该授权包含首次请求的连续失败次数。
 
 		for {

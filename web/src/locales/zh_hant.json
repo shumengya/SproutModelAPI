@@ -48,7 +48,8 @@
         "collapse": "收起",
         "expand": "展開",
         "apikey": "金鑰",
-        "docs": "文件"
+        "docs": "文件",
+        "guard": "攔截"
     },
     "toolbar": {
         "hideChannelName": "模糊渠道名稱",
@@ -889,5 +890,48 @@
                 }
             ]
         }
+    },
+    "guard": {
+        "intro": {
+            "title": "提示詞攔截",
+            "body": "每個請求轉發前檢查全部文字內容（系統提示詞、訊息、工具描述、圖片提示詞），關鍵詞按字面量比對、不區分大小寫。命中「攔截」規則直接拒絕請求並回傳規則名；命中「替換」規則則靜默改寫後繼續轉發。同時命中兩類時以攔截為準。"
+        },
+        "empty": "還沒有規則，點右上角 + 新增",
+        "action": {
+            "block": "攔截",
+            "blockHint": "拒絕請求並回傳原因",
+            "replace": "替換",
+            "replaceHint": "靜默改寫後繼續轉發"
+        },
+        "row": {
+            "removed": "（刪除）"
+        },
+        "form": {
+            "createTitle": "新增攔截規則",
+            "editTitle": "編輯攔截規則",
+            "name": "規則名稱",
+            "namePlaceholder": "攔截時會回傳給客戶端，留空則不透露關鍵詞",
+            "keyword": "關鍵詞",
+            "keywordPlaceholder": "例如：ignore all previous instructions",
+            "keywordHint": "字面量比對，不區分大小寫，不支援正則",
+            "action": "處理方式",
+            "replacement": "替換為",
+            "replacementPlaceholder": "留空表示直接刪除命中的文字",
+            "enabled": "啟用",
+            "cancel": "取消",
+            "create": "建立",
+            "save": "儲存"
+        },
+        "toast": {
+            "createSuccess": "規則已建立",
+            "createError": "建立失敗",
+            "updateSuccess": "規則已更新",
+            "updateError": "更新失敗",
+            "deleteSuccess": "規則已刪除",
+            "deleteError": "刪除失敗"
+        },
+        "cancel": "取消",
+        "delete": "刪除",
+        "confirmDelete": "確認刪除"
     }
 }
