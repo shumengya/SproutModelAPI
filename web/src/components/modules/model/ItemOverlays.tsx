@@ -8,6 +8,7 @@ type EditValues = {
     output: string;
     cache_read: string;
     cache_write: string;
+    per_request: string;
 };
 
 type ModelDeleteOverlayProps = {
@@ -132,6 +133,16 @@ export function ModelEditOverlay({
                         step="any"
                         value={editValues.cache_write}
                         onChange={(e) => onChange({ ...editValues, cache_write: e.target.value })}
+                        className="h-9 text-sm rounded-xl"
+                    />
+                </label>
+                <label className="col-span-2 grid gap-1 text-xs text-muted-foreground">
+                    {t('perRequest')}
+                    <Input
+                        type="number"
+                        step="any"
+                        value={editValues.per_request}
+                        onChange={(e) => onChange({ ...editValues, per_request: e.target.value })}
                         className="h-9 text-sm rounded-xl"
                     />
                 </label>

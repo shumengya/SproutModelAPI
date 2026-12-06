@@ -420,7 +420,8 @@
             "cacheWrite": "缓存写入",
             "cancel": "取消",
             "submit": "创建",
-            "submitting": "创建中..."
+            "submitting": "创建中...",
+            "perRequest": "按次价格 (美元/次, 图片按张计, 与 Token 价格叠加)"
         },
         "toast": {
             "updated": "模型价格已更新",
@@ -434,7 +435,8 @@
             "edit": "编辑",
             "delete": "删除",
             "unpriced": "未定价",
-            "noChannel": "没有渠道使用"
+            "noChannel": "没有渠道使用",
+            "perRequest": "${price}/次"
         },
         "overlay": {
             "cancel": "取消",
@@ -444,7 +446,8 @@
             "output": "输出",
             "cacheRead": "缓存读取",
             "cacheWrite": "缓存写入",
-            "save": "保存"
+            "save": "保存",
+            "perRequest": "按次 ($/次, 图片按张)"
         }
     },
     "log": {

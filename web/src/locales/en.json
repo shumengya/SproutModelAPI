@@ -420,7 +420,8 @@
             "cacheWrite": "Cache Write",
             "cancel": "Cancel",
             "submit": "Create",
-            "submitting": "Creating..."
+            "submitting": "Creating...",
+            "perRequest": "Per-request price (USD per request, per image for image APIs, added to token prices)"
         },
         "toast": {
             "updated": "Model price updated",
@@ -434,7 +435,8 @@
             "edit": "Edit",
             "delete": "Delete",
             "unpriced": "Unpriced",
-            "noChannel": "Not used by any channel"
+            "noChannel": "Not used by any channel",
+            "perRequest": "${price}/req"
         },
         "overlay": {
             "cancel": "Cancel",
@@ -444,7 +446,8 @@
             "output": "Output",
             "cacheRead": "Cache Read",
             "cacheWrite": "Cache Write",
-            "save": "Save"
+            "save": "Save",
+            "perRequest": "Per request ($, per image for images)"
         }
     },
     "log": {

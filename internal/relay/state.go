@@ -57,6 +57,7 @@ type RequestState struct {
 	canceledByUser bool         // 请求是从日志页手动取消的, 而非客户端断开。
 	responseBody string // 聚合后的完整最终响应体, 同样按需拉取。
 	apiKeyID     int    // 发起请求的 API Key ID, 用于请求完成后的归属统计。
+	billedUnits  int64  // 按次计费的件数, 图片接口为生成的张数; 0 表示按一次请求计。
 
 	requestCtx    context.Context    // 请求级上下文, 同时约束等待、当前轮次和后续重试。
 	requestCancel context.CancelFunc // 中止整个请求, 同时打断等待、当前轮次和后续重试。
@@ -302,7 +303,11 @@ func (r *RequestState) finishLocked(usage *llm.Usage) {
 		r.Usage = *usage
 	}
 	// 价格表按对外名称记, 不能用 TargetModel: 上游名常与对外名不同 (claude-opus-5-5 发往上游是 claude-opus-5.5), 会查不到价格而记成 0。
-	metrics := usageMetrics(r.Model, usage)
+	units := int64(0) // 失败与取消的请求不按次计费。
+	if r.Status == StatusSuccess {
+		units = max(r.billedUnits, 1)
+	}
+	metrics := usageMetrics(r.Model, usage, units)
 	r.Cost = metrics.InputCost + metrics.OutputCost
 	r.Duration = time.Since(r.StartedAt)
 	metrics.WaitTime = r.Duration.Milliseconds()
@@ -352,25 +357,30 @@ func (r *RequestState) finishLocked(usage *llm.Usage) {
 const minSpeedWindow = 500 * time.Millisecond
 
 // usageMetrics 将统一用量按模型单价转换为 Token 与费用统计; 无用量或价格时对应费用为零。
-func usageMetrics(modelName string, usage *llm.Usage) model.StatsMetrics {
-	if usage == nil {
-		return model.StatsMetrics{}
-	}
-	metrics := model.StatsMetrics{InputToken: usage.PromptTokens, OutputToken: usage.CompletionTokens}
+// units 是按次计费的件数 (成功请求为 1, 图片接口为张数); 没有用量的请求 (有的上游不回用量) 照样按次计费。
+func usageMetrics(modelName string, usage *llm.Usage, units int64) model.StatsMetrics {
+	var metrics model.StatsMetrics
 	// 缓存 Token 与是否定价无关, 先于查价格记下。
 	cachedTokens, writeCachedTokens := int64(0), int64(0)
-	if usage.PromptTokensDetails != nil {
-		cachedTokens = usage.PromptTokensDetails.CachedTokens
-		writeCachedTokens = usage.PromptTokensDetails.WriteCachedTokens
+	if usage != nil {
+		metrics.InputToken, metrics.OutputToken = usage.PromptTokens, usage.CompletionTokens
+		if usage.PromptTokensDetails != nil {
+			cachedTokens = usage.PromptTokensDetails.CachedTokens
+			writeCachedTokens = usage.PromptTokensDetails.WriteCachedTokens
+		}
+		metrics.CacheReadToken, metrics.CacheWriteToken = cachedTokens, writeCachedTokens
 	}
-	metrics.CacheReadToken, metrics.CacheWriteToken = cachedTokens, writeCachedTokens
 	price, err := op.LLMGet(modelName)
 	if err != nil {
 		return metrics
 	}
-	inputTokens := max(int64(0), usage.PromptTokens-cachedTokens-writeCachedTokens)
-	metrics.InputCost = (float64(inputTokens)*price.Input + float64(cachedTokens)*price.CacheRead + float64(writeCachedTokens)*price.CacheWrite) / 1_000_000
-	metrics.OutputCost = float64(usage.CompletionTokens) * price.Output / 1_000_000
+	if usage != nil {
+		inputTokens := max(int64(0), usage.PromptTokens-cachedTokens-writeCachedTokens)
+		metrics.InputCost = (float64(inputTokens)*price.Input + float64(cachedTokens)*price.CacheRead + float64(writeCachedTokens)*price.CacheWrite) / 1_000_000
+		metrics.OutputCost = float64(usage.CompletionTokens) * price.Output / 1_000_000
+	}
+	// 统计只分输入与输出两项费用, 按次计费的产出 (一次回答或一张图) 归在输出一侧。
+	metrics.OutputCost += float64(units) * price.PerRequest
 	return metrics
 }
 

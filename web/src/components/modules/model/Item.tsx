@@ -37,14 +37,15 @@ export const ModelItem = memo(function ModelItem({ model, layout = 'grid', chann
         output: model.output.toString(),
         cache_read: model.cache_read.toString(),
         cache_write: model.cache_write.toString(),
+        per_request: model.per_request.toString(),
     }));
 
     const updateModel = useUpdateModel();
     const deleteModel = useDeleteModel();
 
     const { Icon, className: iconClassName, color: brandColor } = useMemo(() => getModelIcon(model.name), [model.name]);
-    // 四项单价全为 0 说明价格库没匹配上又没人手动定价, 这个模型的请求都按 0 元计费, 标红以免漏掉。
-    const unpriced = model.input + model.output + model.cache_read + model.cache_write === 0;
+    // 各项单价全为 0 说明价格库没匹配上又没人手动定价, 这个模型的请求都按 0 元计费, 标红以免漏掉。
+    const unpriced = model.input + model.output + model.cache_read + model.cache_write + model.per_request === 0;
 
     const updateOverlayRect = useCallback(() => {
         const card = cardRef.current;
@@ -81,6 +82,7 @@ export const ModelItem = memo(function ModelItem({ model, layout = 'grid', chann
             output: model.output.toString(),
             cache_read: model.cache_read.toString(),
             cache_write: model.cache_write.toString(),
+        per_request: model.per_request.toString(),
         });
         // Ensure first open already has anchor geometry so layout animation can run.
         updateOverlayRect();
@@ -98,6 +100,7 @@ export const ModelItem = memo(function ModelItem({ model, layout = 'grid', chann
             output: parseFloat(editValues.output) || 0,
             cache_read: parseFloat(editValues.cache_read) || 0,
             cache_write: parseFloat(editValues.cache_write) || 0,
+            per_request: parseFloat(editValues.per_request) || 0,
         }, {
             onSuccess: () => {
                 closeEdit();
@@ -167,6 +170,11 @@ export const ModelItem = memo(function ModelItem({ model, layout = 'grid', chann
                             {unpriced && (
                                 <span className="shrink-0 rounded-md bg-destructive/15 px-1.5 py-0.5 text-[11px] font-medium text-destructive">
                                     {t('card.unpriced')}
+                                </span>
+                            )}
+                            {model.per_request > 0 && (
+                                <span className="shrink-0 rounded-md bg-primary/12 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-primary">
+                                    {t('card.perRequest', { price: model.per_request.toString() })}
                                 </span>
                             )}
                         </span>

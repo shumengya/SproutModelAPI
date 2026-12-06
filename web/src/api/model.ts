@@ -10,6 +10,7 @@ export interface LLMPrice {
     output: number;
     cache_read: number;
     cache_write: number;
+    per_request: number; // 按次价格 (美元), 与 Token 价格叠加; 图片接口按生成的张数计。
 }
 
 /**

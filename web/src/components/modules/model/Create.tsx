@@ -20,6 +20,7 @@ export function CreateDialogContent() {
         output: '',
         cache_read: '',
         cache_write: '',
+        per_request: '',
     });
 
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -32,9 +33,10 @@ export function CreateDialogContent() {
             output: parseFloat(formData.output) || 0,
             cache_read: parseFloat(formData.cache_read) || 0,
             cache_write: parseFloat(formData.cache_write) || 0,
+            per_request: parseFloat(formData.per_request) || 0,
         }, {
             onSuccess: () => {
-                setFormData({ name: '', input: '', output: '', cache_read: '', cache_write: '' });
+                setFormData({ name: '', input: '', output: '', cache_read: '', cache_write: '', per_request: '' });
                 setIsOpen(false);
             }
         });
@@ -96,6 +98,17 @@ export function CreateDialogContent() {
                                     step="any"
                                     value={formData.cache_write}
                                     onChange={(e) => setFormData({ ...formData, cache_write: e.target.value })}
+                                    className="rounded-xl"
+                                />
+                            </Field>
+                            <Field className="col-span-2">
+                                <FieldLabel htmlFor="model-per-request">{t('perRequest')}</FieldLabel>
+                                <Input
+                                    id="model-per-request"
+                                    type="number"
+                                    step="any"
+                                    value={formData.per_request}
+                                    onChange={(e) => setFormData({ ...formData, per_request: e.target.value })}
                                     className="rounded-xl"
                                 />
                             </Field>
